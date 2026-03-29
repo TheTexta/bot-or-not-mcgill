@@ -58,11 +58,36 @@ Dense account features include:
 
 ## Setup
 
+Python 3.11 is the supported baseline for this repository. Python 3.10 and older are out of scope for the checked-in lockfile and CI workflow.
+
 Create a local virtual environment and install the pinned dependencies:
 
 ```bash
-python3 -m venv .venv
+python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.lock
+```
+
+On Windows with the `py` launcher:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.lock
+```
+
+## Maintaining The Lockfile
+
+`pyproject.toml` is the dependency source of truth. `requirements.lock` is compiled from it with `pip-tools`.
+
+Install the maintainer tooling:
+
+```bash
+python3.11 -m pip install "pip-tools>=7.5,<8"
+```
+
+Regenerate the lockfile from `pyproject.toml` plus the `dev` extra:
+
+```bash
+python3.11 -m piptools compile pyproject.toml --extra dev --strip-extras --output-file requirements.lock
 ```
 
 ## CLI
@@ -199,4 +224,4 @@ Run the test suite with:
 .venv/bin/python -m pytest
 ```
 
-The smoke tests cover English, French, and bilingual auto-selection plus the low-level and orchestration workflows on the real practice datasets.
+The smoke tests cover English, French, and bilingual auto-selection plus the low-level and orchestration workflows on the real practice datasets. CI runs the core unit tests plus the English end-to-end smoke path on Python 3.11.

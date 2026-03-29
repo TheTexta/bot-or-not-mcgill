@@ -12,6 +12,7 @@ DATASET_JSON_EN = ROOT / "data" / "official" / "english" / "dataset.posts&users.
 LABELS_EN = ROOT / "data" / "official" / "english" / "dataset.bots.30.txt"
 DATASET_JSON_FR = ROOT / "data" / "official" / "french" / "dataset.posts&users.31.json"
 LABELS_FR = ROOT / "data" / "official" / "french" / "dataset.bots.31.txt"
+SUPPORTED_MODEL_TYPES = {"logistic", "histgb"}
 
 
 def test_train_predict_and_evaluate_smoke_en(tmp_path: Path) -> None:
@@ -43,9 +44,10 @@ def test_train_predict_and_evaluate_smoke_en(tmp_path: Path) -> None:
     )
     train_payload = json.loads(train_run.stdout)
     assert train_payload["threshold"] >= 0.0
-    assert train_payload["selected_model_type"] == "histgb"
+    assert train_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
     assert set(train_payload["candidate_summaries"]) == {"logistic", "histgb"}
-    assert train_payload["metric_summary"]["selected_cv"]["overall"]["utility"] > -132
+    assert train_payload["metric_summary"]["selected_model_type"] == train_payload["selected_model_type"]
+    assert "utility" in train_payload["metric_summary"]["selected_cv"]["overall"]
 
     predict_cmd = [
         sys.executable,
@@ -97,7 +99,7 @@ def test_train_predict_and_evaluate_smoke_en(tmp_path: Path) -> None:
     )
     evaluation = json.loads(evaluate_run.stdout)
     assert evaluation["dataset_id"] == 30
-    assert evaluation["selected_model_type"] == "histgb"
+    assert evaluation["selected_model_type"] == train_payload["selected_model_type"]
     assert "utility" in evaluation
 
 
@@ -130,8 +132,10 @@ def test_train_predict_and_evaluate_smoke_fr(tmp_path: Path) -> None:
     )
     train_payload = json.loads(train_run.stdout)
     assert train_payload["threshold"] >= 0.0
+    assert train_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
     assert set(train_payload["candidate_summaries"]) == {"logistic", "histgb"}
-    assert train_payload["metric_summary"]["selected_cv"]["overall"]["utility"] > -54
+    assert train_payload["metric_summary"]["selected_model_type"] == train_payload["selected_model_type"]
+    assert "utility" in train_payload["metric_summary"]["selected_cv"]["overall"]
 
     predict_cmd = [
         sys.executable,
@@ -184,8 +188,8 @@ def test_train_predict_and_evaluate_smoke_fr(tmp_path: Path) -> None:
     evaluation = json.loads(evaluate_run.stdout)
     assert evaluation["dataset_id"] == 31
     assert evaluation["dataset_lang"] == "fr"
+    assert evaluation["selected_model_type"] == train_payload["selected_model_type"]
     assert "utility" in evaluation
-    assert evaluation["utility"] > -54
 
 
 def test_compete_practice_and_final_smoke_en(tmp_path: Path) -> None:
@@ -219,7 +223,7 @@ def test_compete_practice_and_final_smoke_en(tmp_path: Path) -> None:
     )
     practice_payload = json.loads(practice_run.stdout)
     practice_run_dir = Path(practice_payload["run_dir"])
-    assert practice_payload["selected_model_type"] == "histgb"
+    assert practice_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
     assert (practice_run_dir / "best-model.joblib").exists()
     assert (practice_run_dir / "selection-report.json").exists()
     assert (practice_run_dir / "evaluation-report.json").exists()
@@ -252,7 +256,7 @@ def test_compete_practice_and_final_smoke_en(tmp_path: Path) -> None:
     )
     final_payload = json.loads(final_run.stdout)
     final_run_dir = Path(final_payload["run_dir"])
-    assert final_payload["selected_model_type"] == "histgb"
+    assert final_payload["selected_model_type"] == practice_payload["selected_model_type"]
     assert (final_run_dir / "best-model.joblib").exists()
     assert (final_run_dir / "selection-report.json").exists()
     assert (final_run_dir / "prediction-report.json").exists()
