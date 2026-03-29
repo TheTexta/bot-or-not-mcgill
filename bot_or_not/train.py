@@ -11,7 +11,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Train a bot detection model bundle.")
     parser.add_argument("--dataset-json", required=True, help="Path to dataset.posts&users.*.json")
     parser.add_argument("--labels", required=True, help="Path to dataset.bots.*.txt")
-    parser.add_argument("--lang", required=True, help="Expected dataset language.")
+    parser.add_argument(
+        "--lang",
+        required=True,
+        choices=("en", "fr"),
+        help="Expected dataset language.",
+    )
     parser.add_argument("--model-out", required=True, help="Where to save the serialized model bundle.")
     parser.add_argument(
         "--model-type",

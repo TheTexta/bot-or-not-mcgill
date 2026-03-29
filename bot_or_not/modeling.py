@@ -18,6 +18,7 @@ from .schema import AccountExample, DatasetBundle, ModelBundle
 
 FEATURE_VERSION = "v1"
 RANDOM_STATE = 42
+SUPPORTED_LANGUAGES = ("en", "fr")
 SUPPORTED_MODEL_TYPES = ("logistic", "histgb")
 TRAIN_MODEL_TYPES = ("auto",) + SUPPORTED_MODEL_TYPES
 SELECTION_RULE_VERSION = "utility-desc-fp-asc-threshold-desc-histgb-v1"
@@ -30,10 +31,7 @@ def train_model_bundle(
 ) -> ModelBundle:
     ensure_labeled(dataset)
     _validate_requested_model_type(model_type)
-    if dataset.lang != "en":
-        raise DatasetValidationError(
-            f"Phase 2 training is English-only. Received dataset lang={dataset.lang!r}."
-        )
+    _validate_training_language(dataset.lang)
 
     account_list = list(dataset.accounts)
     labels = np.asarray([account.label for account in account_list], dtype=int)
@@ -272,4 +270,11 @@ def _validate_bundle_language(bundle: ModelBundle, dataset: DatasetBundle) -> No
     if dataset.lang != bundle.lang:
         raise DatasetValidationError(
             f"Model language {bundle.lang!r} does not match dataset language {dataset.lang!r}."
+        )
+
+
+def _validate_training_language(lang: str) -> None:
+    if lang not in SUPPORTED_LANGUAGES:
+        raise DatasetValidationError(
+            f"Unsupported training language {lang!r}. Expected one of {SUPPORTED_LANGUAGES}."
         )

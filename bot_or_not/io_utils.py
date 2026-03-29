@@ -56,6 +56,12 @@ def make_run_directory(root: str | Path, lang: str, slug: str) -> Path:
     return run_dir
 
 
+def ensure_subdir(parent: str | Path, name: str) -> Path:
+    path = Path(parent) / name
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def slugify(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip()).strip("_")
 

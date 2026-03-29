@@ -1,23 +1,34 @@
 # bot-or-not-mcgill
 
-English-first competition hardening for the McGill Bot or Not challenge.
+Bilingual competition hardening for the McGill Bot or Not challenge.
 
-The current codebase focuses on a practical phase-2 workflow:
+The current codebase focuses on a practical phase-3 workflow:
 
 - load the shipped `dataset.posts&users.*.json` schema and optional `dataset.bots.*.txt` labels
-- auto-select the strongest supported English model by cross-validated competition utility
+- auto-select the strongest supported English or French model by cross-validated competition utility
 - evaluate a saved model bundle on labeled practice data
 - generate `[team_name].detections.[lang].txt` submission files for unlabeled datasets
-- orchestrate practice and final competition runs into timestamped run directories
+- orchestrate English-only, French-only, or bilingual practice/final runs into timestamped run directories
+
+## Data Layout
+
+The repository now separates competition-provided and self-collected data:
+
+- `data/official/english/`
+- `data/official/french/`
+- `data/self_collected/english/`
+- `data/self_collected/french/`
+
+The shipped competition practice files live under `data/official/...`. The `self_collected` directories are reserved for additional training data you add later.
 
 ## Scope
 
-Phase 2 remains intentionally narrow:
+Phase 3 remains intentionally narrow:
 
-- English is the only supported training target for model tuning
-- French parsing works, but French-specific training and thresholds are phase 2
+- English and French are both supported as separate training targets
+- the system still uses separate per-language models and thresholds rather than multilingual joint training
 - the train CLI now defaults to `--model-type auto`, which compares the built-in `logistic` and `histgb` tracks and persists only the winning artifact
-- on the current English practice dataset, `histgb` is the strongest baseline, so the docs no longer treat logistic as the primary path
+- the bilingual wrapper is orchestration-only: it runs English and French side by side and aggregates artifacts in one run directory
 
 ## Data Schema
 
@@ -60,28 +71,45 @@ Train an English model bundle from the practice dataset:
 
 ```bash
 .venv/bin/python -m bot_or_not.train \
-  --dataset-json data/dataset.posts\&users.30.json \
-  --labels data/dataset.bots.30.txt \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
+  --labels data/official/english/dataset.bots.30.txt \
   --lang en \
   --model-out models/english-best.joblib
 ```
 
-This defaults to `--model-type auto`. To force a single candidate, add `--model-type logistic` or `--model-type histgb`.
+Train a French model bundle from the practice dataset:
+
+```bash
+.venv/bin/python -m bot_or_not.train \
+  --dataset-json data/official/french/dataset.posts\&users.31.json \
+  --labels data/official/french/dataset.bots.31.txt \
+  --lang fr \
+  --model-out models/french-best.joblib
+```
+
+Both default to `--model-type auto`. To force a single candidate, add `--model-type logistic` or `--model-type histgb`.
 
 Evaluate a saved model on labeled data:
 
 ```bash
 .venv/bin/python -m bot_or_not.evaluate \
-  --dataset-json data/dataset.posts\&users.30.json \
-  --labels data/dataset.bots.30.txt \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
+  --labels data/official/english/dataset.bots.30.txt \
   --model models/english-best.joblib
+```
+
+```bash
+.venv/bin/python -m bot_or_not.evaluate \
+  --dataset-json data/official/french/dataset.posts\&users.31.json \
+  --labels data/official/french/dataset.bots.31.txt \
+  --model models/french-best.joblib
 ```
 
 Generate a submission file:
 
 ```bash
 .venv/bin/python -m bot_or_not.predict \
-  --dataset-json data/dataset.posts\&users.30.json \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
   --model models/english-best.joblib \
   --team-name my-team \
   --output my-team.detections.en.txt
@@ -89,36 +117,79 @@ Generate a submission file:
 
 If `--output` is omitted, prediction defaults to `[team_name].detections.[lang].txt`.
 
+```bash
+.venv/bin/python -m bot_or_not.predict \
+  --dataset-json data/official/french/dataset.posts\&users.31.json \
+  --model models/french-best.joblib \
+  --team-name my-team \
+  --output my-team.detections.fr.txt
+```
+
 ## Orchestration
 
-Create a full practice run directory with auto-selection, reports, and an optional detections file:
+Create a full single-language practice run directory with auto-selection, reports, and an optional detections file:
 
 ```bash
 .venv/bin/python -m bot_or_not.compete practice \
-  --dataset-json data/dataset.posts\&users.30.json \
-  --labels data/dataset.bots.30.txt \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
+  --labels data/official/english/dataset.bots.30.txt \
   --lang en \
   --run-dir runs \
   --team-name my-team
+```
+
+The same command works for French by changing `--dataset-json`, `--labels`, and `--lang fr`.
+
+Run a bilingual practice workflow in one top-level command:
+
+```bash
+.venv/bin/python -m bot_or_not.compete practice \
+  --lang both \
+  --dataset-json-en data/official/english/dataset.posts\&users.30.json \
+  --labels-en data/official/english/dataset.bots.30.txt \
+  --dataset-json-fr data/official/french/dataset.posts\&users.31.json \
+  --labels-fr data/official/french/dataset.bots.31.txt \
+  --team-name my-team \
+  --run-dir runs
 ```
 
 Score an unlabeled dataset with an existing saved model bundle and create a final run directory:
 
 ```bash
 .venv/bin/python -m bot_or_not.compete final \
-  --dataset-json data/dataset.posts\&users.30.json \
+  --lang en \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
   --model models/english-best.joblib \
   --team-name my-team \
   --run-dir runs
 ```
 
-Each run directory is created under `runs/<timestamp>-en-<slug>/` and contains:
+Bilingual final workflow:
+
+```bash
+.venv/bin/python -m bot_or_not.compete final \
+  --lang both \
+  --dataset-json-en data/official/english/dataset.posts\&users.30.json \
+  --model-en models/english-best.joblib \
+  --dataset-json-fr data/official/french/dataset.posts\&users.31.json \
+  --model-fr models/french-best.joblib \
+  --team-name my-team \
+  --run-dir runs
+```
+
+Single-language run directories are created under `runs/<timestamp>-en-<slug>/` or `runs/<timestamp>-fr-<slug>/` and contain:
 
 - `best-model.joblib`
 - `selection-report.json`
 - `evaluation-report.json` for `practice`
 - `prediction-report.json` for `final`
 - `[team_name].detections.en.txt` when prediction output is requested
+
+Bilingual run directories are created under `runs/<timestamp>-both-<slug>/` and contain:
+
+- `summary.json`
+- `en/` with English artifacts
+- `fr/` with French artifacts
 
 ## Testing
 
@@ -128,4 +199,4 @@ Run the test suite with:
 .venv/bin/python -m pytest
 ```
 
-The smoke tests cover auto-selection, the low-level train/evaluate/predict flow, and the higher-level `compete practice` / `compete final` orchestration commands on the real English practice dataset.
+The smoke tests cover English, French, and bilingual auto-selection plus the low-level and orchestration workflows on the real practice datasets.
