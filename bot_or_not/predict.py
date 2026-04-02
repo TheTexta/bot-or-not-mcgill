@@ -5,6 +5,7 @@ import argparse
 from .data import load_dataset
 from .io_utils import default_submission_path, load_model_bundle, print_json, write_detection_file
 from .modeling import predict_bot_ids
+from .progress import log_status
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -21,11 +22,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
+    log_status(f"Loading model from {args.model}.")
     bundle = load_model_bundle(args.model)
+    log_status(f"Loading prediction dataset from {args.dataset_json}.")
     dataset = load_dataset(args.dataset_json, expected_lang=bundle.lang)
     output_path = args.output or str(default_submission_path(args.team_name, bundle.lang))
     bot_ids = predict_bot_ids(bundle, dataset)
     write_detection_file(bot_ids, output_path)
+    log_status(
+        f"Wrote {len(bot_ids)} predicted bot ids to {output_path} using model '{bundle.selected_model_type}'."
+    )
     print_json(
         {
             "output": output_path,

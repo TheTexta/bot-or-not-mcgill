@@ -21,13 +21,21 @@ The repository now separates competition-provided and self-collected data:
 
 The shipped competition practice files live under `data/official/...`. The `self_collected` directories are reserved for additional training data you add later.
 
+The repository now includes a concrete English auxiliary-source pattern for `pan19-en`:
+
+- normalize the official PAN 2019 English training archive into the competition-style schema with `python -m bot_or_not.normalize_pan19`
+- reference the normalized output from `data/self_collected/english/aux-manifest.pan19-en.json`
+
+The checked-in `twibot20-en` directory remains only as an unlabeled raw-sample reference because the public TwiBot-20 sample omits labels.
+
 ## Scope
 
 Phase 3 remains intentionally narrow:
 
 - English and French are both supported as separate training targets
 - the system still uses separate per-language models and thresholds rather than multilingual joint training
-- the train CLI now defaults to `--model-type auto`, which compares the built-in `logistic` and `histgb` tracks and persists only the winning artifact
+- the train CLI now defaults to `--model-type auto`, which compares the built-in `logistic`, `hybridtext`, `histgb`, `extratrees`, and `ensemble` tracks and persists only the winning artifact
+- model selection now reserves a fixed stratified holdout split on the primary labeled dataset; cross-validation and threshold selection run on the remaining primary accounts, then the winning setup is reported once on that holdout before the saved model is refit on the full primary dataset
 - the bilingual wrapper is orchestration-only: it runs English and French side by side and aggregates artifacts in one run directory
 
 ## Data Schema
@@ -55,6 +63,15 @@ Dense account features include:
 - duplicate-post ratio and unique-post ratio
 - inter-post timing statistics
 - posting-hour entropy
+- richer tree-only behavioral features such as username digit patterns, vocabulary diversity, punctuation and casing ratios, retweet share, weekday entropy, and burst-vs-gap timing rates
+
+Model tracks currently include:
+
+- `logistic`: char-level TF-IDF over posts plus base dense account features
+- `hybridtext`: account-level word and char TF-IDF timeline embeddings projected with SVD, combined with extended dense account features in a calibrated linear classifier
+- `histgb`: calibrated histogram gradient boosting over base dense account features
+- `extratrees`: calibrated ExtraTrees over the extended dense feature set
+- `ensemble`: a probability blend of `histgb` and `extratrees` with cross-validated component weights
 
 ## Setup
 
@@ -112,7 +129,38 @@ Train a French model bundle from the practice dataset:
   --model-out models/french-best.joblib
 ```
 
-Both default to `--model-type auto`. To force a single candidate, add `--model-type logistic` or `--model-type histgb`.
+Both default to `--model-type auto`. To force a single candidate, add `--model-type logistic`, `--model-type hybridtext`, `--model-type histgb`, `--model-type extratrees`, or `--model-type ensemble`.
+
+To augment English training with one or more normalized self-collected sources, add `--aux-manifest`:
+
+```bash
+.venv/bin/python -m bot_or_not.train \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
+  --labels data/official/english/dataset.bots.30.txt \
+  --lang en \
+  --model-out models/english-best.joblib \
+  --aux-manifest data/self_collected/english/aux-manifest.pan19-en.json
+```
+
+Auxiliary sources are used only for fit-time augmentation. Cross-validation, threshold selection, and the reported holdout metric remain anchored to the primary official dataset.
+
+For source-aware mixed-source training, the English train and single-language practice flows now also support:
+
+- `--aux-weight <float>` to retain only a deterministic fraction of each auxiliary source during fit-time augmentation
+- `--aux-common-features-only` to disable profile- and timing-derived dense features during mixed-source training
+
+Example conservative mixed-source run:
+
+```bash
+.venv/bin/python -m bot_or_not.train \
+  --dataset-json data/official/english/dataset.posts\&users.30.json \
+  --labels data/official/english/dataset.bots.30.txt \
+  --lang en \
+  --model-out models/english-best.joblib \
+  --aux-manifest data/self_collected/english/aux-manifest.pan19-en.json \
+  --aux-weight 0.5 \
+  --aux-common-features-only
+```
 
 Evaluate a saved model on labeled data:
 
@@ -129,6 +177,8 @@ Evaluate a saved model on labeled data:
   --labels data/official/french/dataset.bots.31.txt \
   --model models/french-best.joblib
 ```
+
+When you evaluate a saved model on the same labeled practice dataset used during training, the output now marks that result as a `primary_dataset_refit` score and includes the stored `selected_holdout` summary for a less optimistic reference point.
 
 Generate a submission file:
 
@@ -165,6 +215,8 @@ Create a full single-language practice run directory with auto-selection, report
 
 The same command works for French by changing `--dataset-json`, `--labels`, and `--lang fr`.
 
+Single-language English practice runs also accept `--aux-manifest`, `--aux-weight`, and `--aux-common-features-only` with the same semantics as `train`. Bilingual practice intentionally leaves auxiliary manifests and auxiliary policy flags out of scope for this first integration.
+
 Run a bilingual practice workflow in one top-level command:
 
 ```bash
@@ -189,6 +241,21 @@ Score an unlabeled dataset with an existing saved model bundle and create a fina
   --run-dir runs
 ```
 
+## Windows Batch Helper
+
+On Windows, the repository now includes `run_windows_workflows.bat`, which wraps the main commands behind one entry point:
+
+```powershell
+.\run_windows_workflows.bat help
+.\run_windows_workflows.bat train-en-aux
+.\run_windows_workflows.bat practice-en-aux my-team
+.\run_windows_workflows.bat train-both
+```
+
+The batch file uses the checked-in practice datasets, writes models to `models\`, writes run folders to `runs\`, and defaults the English auxiliary source to `data\self_collected\english\aux-manifest.pan19-en.json`. Final-scoring actions are included too, but you must first update the placeholder unlabeled dataset paths near the top of the batch file.
+
+By default, the CLI now emits human-readable status logs and progress bars to `stderr` while keeping the machine-readable JSON result on `stdout`. To silence that extra output for automation, set `BOT_OR_NOT_VERBOSE=0` before invoking the commands.
+
 Bilingual final workflow:
 
 ```bash
@@ -206,7 +273,7 @@ Single-language run directories are created under `runs/<timestamp>-en-<slug>/` 
 
 - `best-model.joblib`
 - `selection-report.json`
-- `evaluation-report.json` for `practice`
+- `evaluation-report.json` for `practice`, with both the stored primary holdout summary and a separate refit-on-practice score
 - `prediction-report.json` for `final`
 - `[team_name].detections.en.txt` when prediction output is requested
 

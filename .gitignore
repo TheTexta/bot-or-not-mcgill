@@ -3,4 +3,5 @@ __pycache__/
 .pytest_cache/
 *.pyc
 models/
+data/self_collected/english/pan19-en/dataset.posts&users.pan19-en.json
 

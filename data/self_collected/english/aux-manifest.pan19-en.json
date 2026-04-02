@@ -1,0 +1,10 @@
+{
+  "lang": "en",
+  "sources": [
+    {
+      "name": "pan19-en",
+      "dataset_json": "data/self_collected/english/pan19-en/dataset.posts&users.pan19-en.json",
+      "labels": "data/self_collected/english/pan19-en/dataset.bots.pan19-en.txt"
+    }
+  ]
+}

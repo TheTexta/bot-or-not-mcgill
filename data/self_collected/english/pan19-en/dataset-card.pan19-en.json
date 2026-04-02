@@ -1,0 +1,37 @@
+{
+  "dataset_id": 2019,
+  "filtering_assumptions": [
+    "Source is the official PAN 2019 English author-profiling training archive.",
+    "PAN 2019 does not provide per-tweet timestamps in this archive, so normalized posts use a constant placeholder created_at value.",
+    "PAN 2019 does not provide profile metadata, so username is set to the raw author id and name/description/location are empty strings."
+  ],
+  "lang": "en",
+  "name": "pan19-en",
+  "normalization": {
+    "id_prefix": "pan19-en",
+    "language": "en",
+    "placeholder_timestamps_used": true,
+    "profile_metadata_missing_in_source": true,
+    "tweet_count_derived_from_posts": true,
+    "z_score_derived_from_normalized_tweet_counts": true
+  },
+  "normalized_at_utc": "2026-03-29T02:41:59.417830+00:00",
+  "normalized_outputs": {
+    "dataset_card": "data\\self_collected\\english\\pan19-en\\dataset-card.pan19-en.json",
+    "dataset_json": "data\\self_collected\\english\\pan19-en\\dataset.posts&users.pan19-en.json",
+    "labels": "data\\self_collected\\english\\pan19-en\\dataset.bots.pan19-en.txt"
+  },
+  "provenance": "Normalized from the official PAN 2019 English author-profiling training archive.",
+  "raw_inputs": [
+    "c:\\Users\\dexte\\GitRepos\\bot-or-not-mcgill\\data\\self_collected\\english\\pan19-en\\raw\\pan19-author-profiling-training-dataset-2019-02-18.zip"
+  ],
+  "record_counts": {
+    "accounts": 4120,
+    "bots": 2060,
+    "humans": 2060,
+    "posts": 412000
+  },
+  "source_license": "Unspecified on Zenodo record",
+  "source_url": "https://zenodo.org/records/3692340",
+  "source_version": "training-2019-02-18"
+}
