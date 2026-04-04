@@ -4,6 +4,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable
 
 from .schema import AccountExample, DatasetBundle, PostRecord, UserProfile
 
@@ -14,6 +15,11 @@ USER_KEYS = frozenset(
 )
 AUXILIARY_MANIFEST_KEYS = frozenset({"lang", "sources"})
 AUXILIARY_SOURCE_KEYS = frozenset({"name", "dataset_json", "labels"})
+LANGUAGE_DIRECTORY_NAMES = {"en": "english", "fr": "french"}
+OFFICIAL_GROUPED_VALIDATION_IDS = {
+    "en": (1, 3, 5),
+    "fr": (2, 4, 6),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +28,23 @@ class AuxiliarySource:
     dataset: DatasetBundle
     dataset_json: str
     labels_path: str
+
+
+@dataclass(frozen=True, slots=True)
+class LabeledDatasetSource:
+    dataset: DatasetBundle
+    dataset_json: str
+    labels_path: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompetitionLanguageData:
+    lang: str
+    official_sources: tuple[LabeledDatasetSource, ...]
+    official_dataset: DatasetBundle
+    grouped_validation_fold_ids: tuple[int, ...] | None
+    grouped_validation_dataset_ids: tuple[int, ...]
+    practice_source: LabeledDatasetSource
 
 
 class DatasetValidationError(ValueError):
@@ -202,6 +225,133 @@ def describe_auxiliary_sources(
     ]
 
 
+def describe_labeled_sources(
+    sources: tuple[LabeledDatasetSource, ...] | list[LabeledDatasetSource],
+) -> list[dict[str, object]]:
+    return [
+        {
+            "dataset_id": source.dataset.dataset_id,
+            "dataset_json": source.dataset_json,
+            "labels_path": source.labels_path,
+            "account_count": len(source.dataset.accounts),
+        }
+        for source in sources
+    ]
+
+
+def discover_split_sources(
+    data_root: str | Path,
+    *,
+    split: str,
+    lang: str,
+) -> tuple[LabeledDatasetSource, ...]:
+    language_dir = _language_directory_name(lang)
+    base_dir = Path(data_root) / split / language_dir
+    if not base_dir.exists():
+        raise DatasetValidationError(f"Expected dataset directory does not exist: {base_dir}")
+
+    sources: list[LabeledDatasetSource] = []
+    seen_dataset_ids: set[int] = set()
+    for dataset_json in sorted(base_dir.glob("dataset.posts&users.*.json")):
+        labels_path = dataset_json.with_name(
+            dataset_json.name.replace("posts&users", "bots").replace(".json", ".txt")
+        )
+        if not labels_path.exists():
+            raise DatasetValidationError(
+                f"Missing labels file for discovered dataset {dataset_json}: expected {labels_path}"
+            )
+        dataset = load_dataset(dataset_json, labels_path=labels_path, expected_lang=lang)
+        if dataset.dataset_id in seen_dataset_ids:
+            raise DatasetValidationError(
+                f"Duplicate dataset id {dataset.dataset_id!r} discovered under {base_dir}."
+            )
+        seen_dataset_ids.add(dataset.dataset_id)
+        sources.append(
+            LabeledDatasetSource(
+                dataset=dataset,
+                dataset_json=str(dataset_json),
+                labels_path=str(labels_path),
+            )
+        )
+
+    sources.sort(key=lambda source: source.dataset.dataset_id)
+    return tuple(sources)
+
+
+def discover_competition_language_data(
+    data_root: str | Path,
+    *,
+    lang: str,
+) -> CompetitionLanguageData:
+    resolved_data_root = Path(data_root)
+    official_sources = discover_split_sources(data_root, split="official", lang=lang)
+    if not official_sources:
+        raise DatasetValidationError(f"No official labeled datasets discovered for language {lang!r}.")
+
+    practice_sources = discover_split_sources(data_root, split="practice", lang=lang)
+    if len(practice_sources) != 1:
+        raise DatasetValidationError(
+            f"Expected exactly one labeled practice dataset for language {lang!r}, found {len(practice_sources)}."
+        )
+
+    ensure_disjoint_datasets(
+        [
+            *(source.dataset for source in official_sources),
+            practice_sources[0].dataset,
+        ]
+    )
+
+    official_dataset = _combine_labeled_sources(
+        official_sources,
+        data_root=resolved_data_root,
+        split="official",
+        lang=lang,
+    )
+    grouped_validation_fold_ids, grouped_validation_dataset_ids = _build_grouped_validation_plan(
+        official_sources,
+        lang=lang,
+    )
+    return CompetitionLanguageData(
+        lang=lang,
+        official_sources=official_sources,
+        official_dataset=official_dataset,
+        grouped_validation_fold_ids=grouped_validation_fold_ids,
+        grouped_validation_dataset_ids=grouped_validation_dataset_ids,
+        practice_source=practice_sources[0],
+    )
+
+
+def discover_root_final_dataset_json(
+    base_dir: str | Path,
+    *,
+    lang: str,
+) -> str:
+    resolved_base_dir = Path(base_dir)
+    if not resolved_base_dir.exists():
+        raise DatasetValidationError(
+            f"Final dataset discovery directory does not exist: {resolved_base_dir}"
+        )
+
+    matching_paths: list[Path] = []
+    for dataset_json in sorted(resolved_base_dir.glob("dataset.posts&users.*.json")):
+        dataset = load_dataset(dataset_json)
+        if dataset.lang == lang:
+            matching_paths.append(dataset_json.resolve())
+
+    if not matching_paths:
+        raise DatasetValidationError(
+            f"No root-level unlabeled final dataset was discovered for language {lang!r} under "
+            f"{resolved_base_dir.resolve()}. Pass the dataset path explicitly."
+        )
+    if len(matching_paths) > 1:
+        rendered_paths = ", ".join(str(path) for path in matching_paths)
+        raise DatasetValidationError(
+            f"Multiple root-level unlabeled final datasets were discovered for language {lang!r} under "
+            f"{resolved_base_dir.resolve()}: {rendered_paths}. Pass the dataset path explicitly."
+        )
+    return str(matching_paths[0])
+
+
 def ensure_labeled(dataset: DatasetBundle) -> None:
     if any(account.label is None for account in dataset.accounts):
         raise DatasetValidationError(
@@ -227,6 +377,10 @@ def _require_keys(blob: dict[str, object], required_keys: frozenset[str], label:
         raise DatasetValidationError(f"{label} is missing required keys: {missing}")
 
 
+def ensure_disjoint_datasets(datasets: Iterable[DatasetBundle]) -> None:
+    _ensure_unique_accounts_across_datasets(list(datasets))
+
+
 def _ensure_unique_accounts_across_datasets(datasets: list[DatasetBundle]) -> None:
     seen_account_ids: dict[str, str] = {}
     for dataset in datasets:
@@ -238,3 +392,67 @@ def _ensure_unique_accounts_across_datasets(datasets: list[DatasetBundle]) -> No
                     f"{previous_source} and {dataset.source_path}."
                 )
             seen_account_ids[account.account_id] = dataset.source_path
+
+
+def _language_directory_name(lang: str) -> str:
+    try:
+        return LANGUAGE_DIRECTORY_NAMES[lang]
+    except KeyError as exc:
+        raise DatasetValidationError(
+            f"Unsupported language {lang!r}; expected one of {sorted(LANGUAGE_DIRECTORY_NAMES)}."
+        ) from exc
+
+
+def _combine_labeled_sources(
+    sources: tuple[LabeledDatasetSource, ...] | list[LabeledDatasetSource],
+    *,
+    data_root: Path,
+    split: str,
+    lang: str,
+) -> DatasetBundle:
+    if not sources:
+        raise DatasetValidationError("Cannot combine an empty source list.")
+
+    language_dir = _language_directory_name(lang)
+    combined_accounts: list[AccountExample] = []
+    combined_metadata = {
+        "combined": True,
+        "lang": lang,
+        "split": split,
+        "source_dataset_ids": [source.dataset.dataset_id for source in sources],
+        "source_paths": [source.dataset.source_path for source in sources],
+    }
+    for source in sources:
+        combined_accounts.extend(source.dataset.accounts)
+
+    return DatasetBundle(
+        dataset_id=_synthetic_combined_dataset_id(split=split, lang=lang),
+        lang=lang,
+        metadata=combined_metadata,
+        accounts=tuple(combined_accounts),
+        source_path=str(data_root / split / language_dir / "*"),
+    )
+
+
+def _build_grouped_validation_plan(
+    sources: tuple[LabeledDatasetSource, ...] | list[LabeledDatasetSource],
+    *,
+    lang: str,
+) -> tuple[tuple[int, ...] | None, tuple[int, ...]]:
+    dataset_ids = tuple(source.dataset.dataset_id for source in sources)
+    expected_ids = OFFICIAL_GROUPED_VALIDATION_IDS.get(lang)
+    if expected_ids is None or dataset_ids != expected_ids:
+        return None, ()
+
+    fold_ids: list[int] = []
+    for fold_index, source in enumerate(sources):
+        fold_ids.extend([fold_index] * len(source.dataset.accounts))
+    return tuple(fold_ids), dataset_ids
+
+
+def _synthetic_combined_dataset_id(*, split: str, lang: str) -> int:
+    if split == "official":
+        return 9101 if lang == "en" else 9102
+    if split == "practice":
+        return 9201 if lang == "en" else 9202
+    return 9901 if lang == "en" else 9902

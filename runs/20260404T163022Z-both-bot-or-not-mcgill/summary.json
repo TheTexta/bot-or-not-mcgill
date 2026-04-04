@@ -1,0 +1,54 @@
+{
+  "artifacts": {
+    "en_dir": "runs/20260404T163022Z-both-bot-or-not-mcgill/en",
+    "fr_dir": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr",
+    "summary": "runs/20260404T163022Z-both-bot-or-not-mcgill/summary.json"
+  },
+  "lang": "both",
+  "languages": {
+    "en": {
+      "artifacts": {
+        "best_model": "runs/20260404T163022Z-both-bot-or-not-mcgill/en/best-model.joblib",
+        "prediction_report": "runs/20260404T163022Z-both-bot-or-not-mcgill/en/prediction-report.json",
+        "selection_report": "runs/20260404T163022Z-both-bot-or-not-mcgill/en/selection-report.json",
+        "submission": "runs/20260404T163022Z-both-bot-or-not-mcgill/en/bot-or-not-mcgill.detections.en.txt"
+      },
+      "auxiliary_sources": [],
+      "dataset_id": 36,
+      "dataset_json": "/Users/dexteryoung/Git Repos/bot-or-not-mcgill/dataset.posts&users.7.json",
+      "lang": "en",
+      "predicted_positive_count": 33,
+      "selected_model_type": "ensemble",
+      "source_model": "runs/20260404T162558Z-both-official-first-optimize/en/best-model.joblib",
+      "threshold": 0.54249992878493,
+      "training_dataset_ids": [
+        1,
+        3,
+        5
+      ]
+    },
+    "fr": {
+      "artifacts": {
+        "best_model": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/best-model.joblib",
+        "prediction_report": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/prediction-report.json",
+        "selection_report": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/selection-report.json",
+        "submission": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/bot-or-not-mcgill.detections.fr.txt"
+      },
+      "auxiliary_sources": [],
+      "dataset_id": 37,
+      "dataset_json": "/Users/dexteryoung/Git Repos/bot-or-not-mcgill/dataset.posts&users.8.json",
+      "lang": "fr",
+      "predicted_positive_count": 22,
+      "selected_model_type": "ensemble",
+      "source_model": "runs/20260404T162558Z-both-official-first-optimize/fr/best-model.joblib",
+      "threshold": 0.5605158618094801,
+      "training_dataset_ids": [
+        2,
+        4,
+        6
+      ]
+    }
+  },
+  "mode": "final",
+  "run_dir": "runs/20260404T163022Z-both-bot-or-not-mcgill"
+}

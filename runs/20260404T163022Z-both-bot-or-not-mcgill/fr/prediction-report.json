@@ -1,0 +1,22 @@
+{
+  "artifacts": {
+    "best_model": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/best-model.joblib",
+    "prediction_report": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/prediction-report.json",
+    "selection_report": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/selection-report.json",
+    "submission": "runs/20260404T163022Z-both-bot-or-not-mcgill/fr/bot-or-not-mcgill.detections.fr.txt"
+  },
+  "auxiliary_sources": [],
+  "dataset_id": 37,
+  "dataset_json": "/Users/dexteryoung/Git Repos/bot-or-not-mcgill/dataset.posts&users.8.json",
+  "dataset_lang": "fr",
+  "predicted_positive_count": 22,
+  "selected_model_type": "ensemble",
+  "selection_rule_version": "utility-desc-fp-asc-threshold-desc-model-pref-v3",
+  "source_model": "runs/20260404T162558Z-both-official-first-optimize/fr/best-model.joblib",
+  "threshold": 0.5605158618094801,
+  "training_dataset_ids": [
+    2,
+    4,
+    6
+  ]
+}

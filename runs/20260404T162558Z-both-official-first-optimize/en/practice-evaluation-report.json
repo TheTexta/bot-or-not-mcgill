@@ -1,0 +1,187 @@
+{
+  "artifacts": {
+    "best_model": "runs/20260404T162558Z-both-official-first-optimize/en/best-model.joblib",
+    "practice_evaluation_report": "runs/20260404T162558Z-both-official-first-optimize/en/practice-evaluation-report.json",
+    "selection_report": "runs/20260404T162558Z-both-official-first-optimize/en/selection-report.json"
+  },
+  "baseline_trial": {
+    "auxiliary_common_features_only": false,
+    "auxiliary_policy": {
+      "common_features_only": false,
+      "weight": 1.0
+    },
+    "auxiliary_sources": [],
+    "auxiliary_weight": 1.0,
+    "official_validation": {
+      "accuracy": 0.9841269841269841,
+      "brier": 0.01657500026935153,
+      "f1": 0.9511400651465798,
+      "fn": 12,
+      "fp": 3,
+      "mean_fold_utility": 83.33333333333333,
+      "overall_threshold_search_utility": 250,
+      "pr_auc": 0.979166468971647,
+      "precision": 0.9798657718120806,
+      "recall": 0.9240506329113924,
+      "roc_auc": 0.9944992199186142,
+      "threshold": 0.54249992878493,
+      "tn": 784,
+      "tp": 146,
+      "utility": 250
+    },
+    "practice_evaluation": {
+      "accuracy": 0.9781818181818182,
+      "auxiliary_sources": [],
+      "brier": 0.015922156972162208,
+      "dataset_id": 30,
+      "dataset_lang": "en",
+      "evaluation_scope": "labeled_dataset",
+      "f1": 0.9523809523809523,
+      "feature_version": "v3",
+      "fn": 6,
+      "fp": 0,
+      "pr_auc": 0.9979499085483323,
+      "precision": 1.0,
+      "predicted_positive_count": 60,
+      "recall": 0.9090909090909091,
+      "roc_auc": 0.9993475424097433,
+      "selected_model_type": "ensemble",
+      "selection_rule_version": "utility-desc-fp-asc-threshold-desc-model-pref-v3",
+      "threshold": 0.54249992878493,
+      "tn": 209,
+      "tp": 60,
+      "training_dataset_ids": [
+        1,
+        3,
+        5
+      ],
+      "utility": 108
+    },
+    "selected_model_type": "ensemble",
+    "threshold": 0.54249992878493,
+    "training_dataset_ids": [
+      1,
+      3,
+      5
+    ],
+    "trial_name": "official_only"
+  },
+  "lang": "en",
+  "mode": "optimize",
+  "official_sources": [
+    {
+      "account_count": 262,
+      "dataset_id": 1,
+      "dataset_json": "data/official/english/dataset.posts&users.1.json",
+      "labels_path": "data/official/english/dataset.bots.1.txt"
+    },
+    {
+      "account_count": 257,
+      "dataset_id": 3,
+      "dataset_json": "data/official/english/dataset.posts&users.3.json",
+      "labels_path": "data/official/english/dataset.bots.3.txt"
+    },
+    {
+      "account_count": 426,
+      "dataset_id": 5,
+      "dataset_json": "data/official/english/dataset.posts&users.5.json",
+      "labels_path": "data/official/english/dataset.bots.5.txt"
+    }
+  ],
+  "practice_evaluation": {
+    "accuracy": 0.9781818181818182,
+    "auxiliary_sources": [],
+    "brier": 0.015922156972162208,
+    "dataset_id": 30,
+    "dataset_lang": "en",
+    "evaluation_scope": "labeled_dataset",
+    "f1": 0.9523809523809523,
+    "feature_version": "v3",
+    "fn": 6,
+    "fp": 0,
+    "pr_auc": 0.9979499085483323,
+    "precision": 1.0,
+    "predicted_positive_count": 60,
+    "recall": 0.9090909090909091,
+    "roc_auc": 0.9993475424097433,
+    "selected_model_type": "ensemble",
+    "selection_rule_version": "utility-desc-fp-asc-threshold-desc-model-pref-v3",
+    "threshold": 0.54249992878493,
+    "tn": 209,
+    "tp": 60,
+    "training_dataset_ids": [
+      1,
+      3,
+      5
+    ],
+    "utility": 108
+  },
+  "practice_source": {
+    "account_count": 275,
+    "dataset_id": 30,
+    "dataset_json": "data/practice/english/dataset.posts&users.30.json",
+    "labels_path": "data/practice/english/dataset.bots.30.txt"
+  },
+  "selected_trial": {
+    "auxiliary_common_features_only": false,
+    "auxiliary_policy": {
+      "common_features_only": false,
+      "weight": 1.0
+    },
+    "auxiliary_sources": [],
+    "auxiliary_weight": 1.0,
+    "official_validation": {
+      "accuracy": 0.9841269841269841,
+      "brier": 0.01657500026935153,
+      "f1": 0.9511400651465798,
+      "fn": 12,
+      "fp": 3,
+      "mean_fold_utility": 83.33333333333333,
+      "overall_threshold_search_utility": 250,
+      "pr_auc": 0.979166468971647,
+      "precision": 0.9798657718120806,
+      "recall": 0.9240506329113924,
+      "roc_auc": 0.9944992199186142,
+      "threshold": 0.54249992878493,
+      "tn": 784,
+      "tp": 146,
+      "utility": 250
+    },
+    "practice_evaluation": {
+      "accuracy": 0.9781818181818182,
+      "auxiliary_sources": [],
+      "brier": 0.015922156972162208,
+      "dataset_id": 30,
+      "dataset_lang": "en",
+      "evaluation_scope": "labeled_dataset",
+      "f1": 0.9523809523809523,
+      "feature_version": "v3",
+      "fn": 6,
+      "fp": 0,
+      "pr_auc": 0.9979499085483323,
+      "precision": 1.0,
+      "predicted_positive_count": 60,
+      "recall": 0.9090909090909091,
+      "roc_auc": 0.9993475424097433,
+      "selected_model_type": "ensemble",
+      "selection_rule_version": "utility-desc-fp-asc-threshold-desc-model-pref-v3",
+      "threshold": 0.54249992878493,
+      "tn": 209,
+      "tp": 60,
+      "training_dataset_ids": [
+        1,
+        3,
+        5
+      ],
+      "utility": 108
+    },
+    "selected_model_type": "ensemble",
+    "threshold": 0.54249992878493,
+    "training_dataset_ids": [
+      1,
+      3,
+      5
+    ],
+    "trial_name": "official_only"
+  }
+}

@@ -240,6 +240,57 @@ def test_train_model_bundle_applies_auxiliary_weight(monkeypatch) -> None:
     ]
 
 
+def test_train_model_bundle_uses_fixed_validation_fold_ids_for_grouped_selection(monkeypatch) -> None:
+    primary_dataset = _make_dataset_bundle(
+        dataset_id=9101,
+        source_path="official-en-combined",
+        account_ids=("user-a", "user-b", "user-c", "user-d", "user-e", "user-f"),
+        labels=(1, 0, 1, 0, 1, 0),
+    )
+    validation_fold_ids = np.asarray([0, 0, 1, 1, 2, 2], dtype=int)
+
+    class RecordingEstimator:
+        fit_account_ids: list[tuple[str, ...]] = []
+
+        def fit(self, X, y):
+            RecordingEstimator.fit_account_ids.append(tuple(sorted(account.account_id for account in X)))
+            self.classes_ = np.asarray([0, 1], dtype=int)
+            return self
+
+        def predict_proba(self, X):
+            return np.tile(np.asarray([[0.5, 0.5]], dtype=float), (len(X), 1))
+
+    monkeypatch.setattr("bot_or_not.modeling.build_estimator", lambda *args, **kwargs: RecordingEstimator())
+
+    bundle = train_model_bundle(
+        primary_dataset,
+        model_type="logistic",
+        n_splits=5,
+        primary_holdout_fraction=0.0,
+        validation_fold_ids=validation_fold_ids,
+        validation_fold_dataset_ids=(1, 3, 5),
+        primary_training_dataset_ids=(1, 3, 5),
+    )
+
+    assert len(RecordingEstimator.fit_account_ids) == 4
+    assert set(RecordingEstimator.fit_account_ids[0]) == {"user-c", "user-d", "user-e", "user-f"}
+    assert set(RecordingEstimator.fit_account_ids[1]) == {"user-a", "user-b", "user-e", "user-f"}
+    assert set(RecordingEstimator.fit_account_ids[2]) == {"user-a", "user-b", "user-c", "user-d"}
+    assert set(RecordingEstimator.fit_account_ids[3]) == {
+        "user-a",
+        "user-b",
+        "user-c",
+        "user-d",
+        "user-e",
+        "user-f",
+    }
+    assert bundle.training_dataset_ids == (1, 3, 5)
+    assert bundle.metric_summary["validation_strategy"] == "grouped_official"
+    assert bundle.metric_summary["validation_fold_count"] == 3
+    assert bundle.metric_summary["validation_fold_dataset_ids"] == [1, 3, 5]
+    assert bundle.metric_summary["selected_holdout"] is None
+
+
 def _candidate_summary(model_type: str, utility: int, fp: int, threshold: float) -> dict[str, object]:
     return {
         "model_type": model_type,

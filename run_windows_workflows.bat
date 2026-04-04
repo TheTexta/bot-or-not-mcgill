@@ -6,19 +6,22 @@ set "PYTHONUNBUFFERED=1"
 set "TEAM_NAME=%~2"
 if "%TEAM_NAME%"=="" set "TEAM_NAME=my-team"
 
-set "EN_DATA=data\official\english\dataset.posts&users.30.json"
-set "EN_LABELS=data\official\english\dataset.bots.30.txt"
-set "FR_DATA=data\official\french\dataset.posts&users.31.json"
-set "FR_LABELS=data\official\french\dataset.bots.31.txt"
+set "EN_DATA=data\practice\english\dataset.posts&users.30.json"
+set "EN_LABELS=data\practice\english\dataset.bots.30.txt"
+set "FR_DATA=data\practice\french\dataset.posts&users.31.json"
+set "FR_LABELS=data\practice\french\dataset.bots.31.txt"
 set "EN_MODEL=models\english-best.joblib"
 set "FR_MODEL=models\french-best.joblib"
 set "PAN_AUX=data\self_collected\english\aux-manifest.pan19-en.json"
 set "RUN_DIR=runs"
 set "FOLDS=5"
+set "OPTIMIZE_FOLDS=3"
 
-rem Update these before running final scoring commands against unlabeled competition data.
-set "EN_FINAL_DATA=data\official\english\dataset.posts&users.final-en.json"
-set "FR_FINAL_DATA=data\official\french\dataset.posts&users.final-fr.json"
+rem Update EN_FINAL_MODEL and FR_FINAL_MODEL to the chosen optimize-run best-model artifacts before final scoring.
+set "EN_FINAL_DATA=dataset.posts&users.7.json"
+set "FR_FINAL_DATA=dataset.posts&users.8.json"
+set "EN_FINAL_MODEL=%EN_MODEL%"
+set "FR_FINAL_MODEL=%FR_MODEL%"
 
 if not exist "%PYTHON%" (
   echo Python virtual environment not found at "%PYTHON%".
@@ -36,6 +39,9 @@ if /I "%~1"=="train-en" goto :train_en
 if /I "%~1"=="train-en-aux" goto :train_en_aux
 if /I "%~1"=="train-fr" goto :train_fr
 if /I "%~1"=="train-both" goto :train_both
+if /I "%~1"=="optimize-en" goto :optimize_en
+if /I "%~1"=="optimize-fr" goto :optimize_fr
+if /I "%~1"=="optimize-both" goto :optimize_both
 if /I "%~1"=="eval-en" goto :eval_en
 if /I "%~1"=="eval-fr" goto :eval_fr
 if /I "%~1"=="predict-en" goto :predict_en
@@ -68,6 +74,18 @@ exit /b %errorlevel%
 call "%~f0" train-en-aux %TEAM_NAME%
 if errorlevel 1 exit /b %errorlevel%
 call "%~f0" train-fr %TEAM_NAME%
+exit /b %errorlevel%
+
+:optimize_en
+call :run "%PYTHON%" -u -m bot_or_not.compete optimize --lang en --data-root data --run-dir "%RUN_DIR%" --folds %OPTIMIZE_FOLDS%
+exit /b %errorlevel%
+
+:optimize_fr
+call :run "%PYTHON%" -u -m bot_or_not.compete optimize --lang fr --data-root data --run-dir "%RUN_DIR%" --folds %OPTIMIZE_FOLDS%
+exit /b %errorlevel%
+
+:optimize_both
+call :run "%PYTHON%" -u -m bot_or_not.compete optimize --lang both --data-root data --run-dir "%RUN_DIR%" --folds %OPTIMIZE_FOLDS%
 exit /b %errorlevel%
 
 :eval_en
@@ -104,40 +122,59 @@ exit /b %errorlevel%
 
 :final_en
 if not exist "%EN_FINAL_DATA%" (
-  echo Update EN_FINAL_DATA in run_windows_workflows.bat before running final-en.
+  echo Expected English final dataset at "%EN_FINAL_DATA%".
   exit /b 1
 )
-call :run "%PYTHON%" -u -m bot_or_not.compete final --lang en --dataset-json "%EN_FINAL_DATA%" --model "%EN_MODEL%" --team-name "%TEAM_NAME%" --run-dir "%RUN_DIR%"
+if not exist "%EN_FINAL_MODEL%" (
+  echo Update EN_FINAL_MODEL in run_windows_workflows.bat before running final-en.
+  exit /b 1
+)
+call :run "%PYTHON%" -u -m bot_or_not.compete final --lang en --dataset-json "%EN_FINAL_DATA%" --model "%EN_FINAL_MODEL%" --team-name "%TEAM_NAME%" --run-dir "%RUN_DIR%"
 exit /b %errorlevel%
 
 :final_fr
 if not exist "%FR_FINAL_DATA%" (
-  echo Update FR_FINAL_DATA in run_windows_workflows.bat before running final-fr.
+  echo Expected French final dataset at "%FR_FINAL_DATA%".
   exit /b 1
 )
-call :run "%PYTHON%" -u -m bot_or_not.compete final --lang fr --dataset-json "%FR_FINAL_DATA%" --model "%FR_MODEL%" --team-name "%TEAM_NAME%" --run-dir "%RUN_DIR%"
+if not exist "%FR_FINAL_MODEL%" (
+  echo Update FR_FINAL_MODEL in run_windows_workflows.bat before running final-fr.
+  exit /b 1
+)
+call :run "%PYTHON%" -u -m bot_or_not.compete final --lang fr --dataset-json "%FR_FINAL_DATA%" --model "%FR_FINAL_MODEL%" --team-name "%TEAM_NAME%" --run-dir "%RUN_DIR%"
 exit /b %errorlevel%
 
 :final_both
 if not exist "%EN_FINAL_DATA%" (
-  echo Update EN_FINAL_DATA in run_windows_workflows.bat before running final-both.
+  echo Expected English final dataset at "%EN_FINAL_DATA%".
   exit /b 1
 )
 if not exist "%FR_FINAL_DATA%" (
-  echo Update FR_FINAL_DATA in run_windows_workflows.bat before running final-both.
+  echo Expected French final dataset at "%FR_FINAL_DATA%".
   exit /b 1
 )
-call :run "%PYTHON%" -u -m bot_or_not.compete final --lang both --dataset-json-en "%EN_FINAL_DATA%" --model-en "%EN_MODEL%" --dataset-json-fr "%FR_FINAL_DATA%" --model-fr "%FR_MODEL%" --team-name "%TEAM_NAME%" --run-dir "%RUN_DIR%"
+if not exist "%EN_FINAL_MODEL%" (
+  echo Update EN_FINAL_MODEL in run_windows_workflows.bat before running final-both.
+  exit /b 1
+)
+if not exist "%FR_FINAL_MODEL%" (
+  echo Update FR_FINAL_MODEL in run_windows_workflows.bat before running final-both.
+  exit /b 1
+)
+call :run "%PYTHON%" -u -m bot_or_not.compete final --lang both --dataset-json-en "%EN_FINAL_DATA%" --model-en "%EN_FINAL_MODEL%" --dataset-json-fr "%FR_FINAL_DATA%" --model-fr "%FR_FINAL_MODEL%" --team-name "%TEAM_NAME%" --run-dir "%RUN_DIR%"
 exit /b %errorlevel%
 
 :help
 echo Usage: run_windows_workflows.bat ^<action^> [team-name]
 echo.
 echo Actions:
-echo   train-en         Train English on official data only.
+echo   train-en         Train English on practice data only.
 echo   train-en-aux     Train English with PAN 2019 auxiliary data.
-echo   train-fr         Train French on official data only.
+echo   train-fr         Train French on practice data only.
 echo   train-both       Train English with PAN aux, then French.
+echo   optimize-en      Official-first English competition training.
+echo   optimize-fr      Official-first French competition training.
+echo   optimize-both    Official-first bilingual competition training.
 echo   eval-en          Evaluate the saved English model on labeled practice data.
 echo   eval-fr          Evaluate the saved French model on labeled practice data.
 echo   predict-en       Write an English detections file from the saved model.
@@ -152,6 +189,7 @@ echo   final-both       Score unlabeled English and French final datasets.
 echo.
 echo Examples:
 echo   run_windows_workflows.bat train-en-aux
+echo   run_windows_workflows.bat optimize-both
 echo   run_windows_workflows.bat practice-en-aux my-team
 echo   run_windows_workflows.bat train-both
 exit /b 0

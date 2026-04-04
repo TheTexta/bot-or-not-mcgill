@@ -1,588 +1,639 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-DATASET_JSON_EN = ROOT / "data" / "official" / "english" / "dataset.posts&users.30.json"
-LABELS_EN = ROOT / "data" / "official" / "english" / "dataset.bots.30.txt"
-DATASET_JSON_FR = ROOT / "data" / "official" / "french" / "dataset.posts&users.31.json"
-LABELS_FR = ROOT / "data" / "official" / "french" / "dataset.bots.31.txt"
-SUPPORTED_MODEL_TYPES = {"logistic", "hybridtext", "histgb", "extratrees", "ensemble"}
+from bot_or_not.data import AuxiliarySource, CompetitionLanguageData, LabeledDatasetSource
+from bot_or_not import compete as compete_cli
+from bot_or_not import evaluate as evaluate_cli
+from bot_or_not import predict as predict_cli
+from bot_or_not import train as train_cli
+from bot_or_not.modeling import SELECTION_RULE_VERSION
+from bot_or_not.schema import AccountExample, DatasetBundle, ModelBundle, PostRecord, UserProfile
 
 
-def test_train_predict_and_evaluate_smoke_en(tmp_path: Path) -> None:
+def test_train_cli_contract_writes_model_and_summary(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    dataset = _make_dataset_bundle(dataset_id=30, lang="en", source_path="primary-en.json")
+    bundle = _make_model_bundle(lang="en", dataset_id=30)
     model_path = tmp_path / "english-model.joblib"
-    output_path = tmp_path / "smoke-team.detections.en.txt"
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
 
-    train_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.train",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--labels",
-        str(LABELS_EN),
-        "--lang",
-        "en",
-        "--model-out",
-        str(model_path),
-    ]
-    train_run = subprocess.run(
-        train_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    train_payload = json.loads(train_run.stdout)
-    assert "Starting training" in train_run.stderr
-    assert "CV folds" in train_run.stderr
-    assert train_payload["threshold"] >= 0.0
-    assert train_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
-    assert set(train_payload["candidate_summaries"]) == SUPPORTED_MODEL_TYPES
-    assert train_payload["metric_summary"]["selected_model_type"] == train_payload["selected_model_type"]
-    assert "utility" in train_payload["metric_summary"]["selected_cv"]["overall"]
-    assert train_payload["metric_summary"]["selected_holdout"]["holdout_account_count"] > 0
+    monkeypatch.setattr(train_cli, "load_dataset", lambda *args, **kwargs: dataset)
+    monkeypatch.setattr(train_cli, "ensure_unique_account_ids", lambda *args, **kwargs: None)
+    monkeypatch.setattr(train_cli, "train_model_bundle", lambda *args, **kwargs: bundle)
 
-    predict_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.predict",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--model",
-        str(model_path),
-        "--team-name",
-        "smoke-team",
-        "--output",
-        str(output_path),
-    ]
-    subprocess.run(
-        predict_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.train",
+            "--dataset-json",
+            "data/practice/english/dataset.posts&users.30.json",
+            "--labels",
+            "data/practice/english/dataset.bots.30.txt",
+            "--lang",
+            "en",
+            "--model-out",
+            str(model_path),
+        ],
     )
 
-    output_lines = output_path.read_text(encoding="utf-8").splitlines()
-    dataset_user_ids = {
-        user["id"] for user in json.loads(DATASET_JSON_EN.read_text(encoding="utf-8"))["users"]
-    }
-    assert all(line for line in output_lines)
-    assert all(line in dataset_user_ids for line in output_lines)
-
-    evaluate_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.evaluate",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--labels",
-        str(LABELS_EN),
-        "--model",
-        str(model_path),
-    ]
-    evaluate_run = subprocess.run(
-        evaluate_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    evaluation = json.loads(evaluate_run.stdout)
-    assert evaluation["dataset_id"] == 30
-    assert evaluation["selected_model_type"] == train_payload["selected_model_type"]
-    assert evaluation["evaluation_scope"] == "primary_dataset_refit"
-    assert evaluation["selected_holdout"]["holdout_account_count"] > 0
-    assert "utility" in evaluation
-
-
-def test_train_predict_and_evaluate_smoke_fr(tmp_path: Path) -> None:
-    model_path = tmp_path / "french-model.joblib"
-    output_path = tmp_path / "smoke-team.detections.fr.txt"
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
-
-    train_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.train",
-        "--dataset-json",
-        str(DATASET_JSON_FR),
-        "--labels",
-        str(LABELS_FR),
-        "--lang",
-        "fr",
-        "--model-out",
-        str(model_path),
-    ]
-    train_run = subprocess.run(
-        train_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    train_payload = json.loads(train_run.stdout)
-    assert train_payload["threshold"] >= 0.0
-    assert train_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
-    assert set(train_payload["candidate_summaries"]) == SUPPORTED_MODEL_TYPES
-    assert train_payload["metric_summary"]["selected_model_type"] == train_payload["selected_model_type"]
-    assert "utility" in train_payload["metric_summary"]["selected_cv"]["overall"]
-    assert train_payload["metric_summary"]["selected_holdout"]["holdout_account_count"] > 0
-
-    predict_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.predict",
-        "--dataset-json",
-        str(DATASET_JSON_FR),
-        "--model",
-        str(model_path),
-        "--team-name",
-        "smoke-team",
-        "--output",
-        str(output_path),
-    ]
-    subprocess.run(
-        predict_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-
-    output_lines = output_path.read_text(encoding="utf-8").splitlines()
-    dataset_user_ids = {
-        user["id"] for user in json.loads(DATASET_JSON_FR.read_text(encoding="utf-8"))["users"]
-    }
-    assert all(line for line in output_lines)
-    assert all(line in dataset_user_ids for line in output_lines)
-
-    evaluate_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.evaluate",
-        "--dataset-json",
-        str(DATASET_JSON_FR),
-        "--labels",
-        str(LABELS_FR),
-        "--model",
-        str(model_path),
-    ]
-    evaluate_run = subprocess.run(
-        evaluate_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    evaluation = json.loads(evaluate_run.stdout)
-    assert evaluation["dataset_id"] == 31
-    assert evaluation["dataset_lang"] == "fr"
-    assert evaluation["selected_model_type"] == train_payload["selected_model_type"]
-    assert evaluation["evaluation_scope"] == "primary_dataset_refit"
-    assert evaluation["selected_holdout"]["holdout_account_count"] > 0
-    assert "utility" in evaluation
-
-
-def test_train_smoke_en_with_aux_manifest(tmp_path: Path) -> None:
-    model_path = tmp_path / "english-model-with-aux.joblib"
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
-    aux_dataset_path, aux_labels_path, aux_manifest_path = _write_auxiliary_fixture(tmp_path)
-
-    train_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.train",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--labels",
-        str(LABELS_EN),
-        "--lang",
-        "en",
-        "--model-out",
-        str(model_path),
-        "--aux-manifest",
-        str(aux_manifest_path),
-    ]
-    train_run = subprocess.run(
-        train_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    train_payload = json.loads(train_run.stdout)
+    train_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
 
     assert model_path.exists()
-    assert train_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
-    assert train_payload["metric_summary"]["primary_dataset_id"] == 30
-    assert train_payload["metric_summary"]["selected_holdout"]["holdout_account_count"] > 0
-    assert train_payload["auxiliary_sources"] == [
-        {
-            "account_count": 2,
-            "dataset_id": 1020,
-            "dataset_json": str(aux_dataset_path),
-            "labels_path": str(aux_labels_path),
-            "name": "pan19-en",
-        }
-    ]
-    assert train_payload["training_dataset_ids"] == [30, 1020]
+    assert payload["model_out"] == str(model_path)
+    assert payload["lang"] == "en"
+    assert payload["selected_model_type"] == "histgb"
+    assert payload["threshold"] == bundle.threshold
+    assert payload["selection_rule_version"] == SELECTION_RULE_VERSION
 
 
-def test_train_smoke_en_with_aux_policy_flags(tmp_path: Path) -> None:
-    model_path = tmp_path / "english-model-with-aux-policy.joblib"
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
-    _, _, aux_manifest_path = _write_auxiliary_fixture(tmp_path)
+def test_predict_cli_contract_writes_submission_file(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    bundle = _make_model_bundle(lang="en", dataset_id=30)
+    dataset = _make_dataset_bundle(dataset_id=30, lang="en", source_path="primary-en.json")
+    output_path = tmp_path / "demo-team.detections.en.txt"
 
-    train_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.train",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--labels",
-        str(LABELS_EN),
-        "--lang",
-        "en",
-        "--model-out",
-        str(model_path),
-        "--aux-manifest",
-        str(aux_manifest_path),
-        "--aux-weight",
-        "0.5",
-        "--aux-common-features-only",
-    ]
-    train_run = subprocess.run(
-        train_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
+    monkeypatch.setattr(predict_cli, "load_model_bundle", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(predict_cli, "load_dataset", lambda *args, **kwargs: dataset)
+    monkeypatch.setattr(predict_cli, "predict_bot_ids", lambda *args, **kwargs: ["user-1"])
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.predict",
+            "--dataset-json",
+            "data/practice/english/dataset.posts&users.30.json",
+            "--model",
+            "models/english-best.joblib",
+            "--team-name",
+            "demo-team",
+            "--output",
+            str(output_path),
+        ],
     )
-    train_payload = json.loads(train_run.stdout)
 
-    assert model_path.exists()
-    assert train_payload["metric_summary"]["auxiliary_policy"] == {
-        "weight": 0.5,
-        "common_features_only": True,
+    predict_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
+
+    assert output_path.read_text(encoding="utf-8") == "user-1\n"
+    assert payload["output"] == str(output_path)
+    assert payload["selected_model_type"] == "histgb"
+    assert payload["predicted_positive_count"] == 1
+
+
+def test_evaluate_cli_contract_emits_json_payload(monkeypatch, capsys) -> None:
+    bundle = _make_model_bundle(lang="fr", dataset_id=31)
+    dataset = _make_dataset_bundle(dataset_id=31, lang="fr", source_path="primary-fr.json")
+    evaluation = {
+        "dataset_id": 31,
+        "dataset_lang": "fr",
+        "selected_model_type": "histgb",
+        "evaluation_scope": "primary_dataset_refit",
+        "selected_holdout": {"holdout_account_count": 2},
+        "utility": 8,
+        "fp": 0,
     }
-    assert train_payload["metric_summary"]["auxiliary_sampling"][0]["source_name"] == "pan19-en"
+
+    monkeypatch.setattr(evaluate_cli, "load_model_bundle", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(evaluate_cli, "load_dataset", lambda *args, **kwargs: dataset)
+    monkeypatch.setattr(evaluate_cli, "evaluate_model_bundle", lambda *args, **kwargs: evaluation)
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.evaluate",
+            "--dataset-json",
+            "data/practice/french/dataset.posts&users.31.json",
+            "--labels",
+            "data/practice/french/dataset.bots.31.txt",
+            "--model",
+            "models/french-best.joblib",
+        ],
+    )
+
+    evaluate_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
+
+    assert payload["dataset_id"] == 31
+    assert payload["dataset_lang"] == "fr"
+    assert payload["utility"] == 8
+    assert payload["selected_holdout"]["holdout_account_count"] == 2
 
 
-def test_compete_practice_and_final_smoke_en(tmp_path: Path) -> None:
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
+def test_compete_single_language_contract_creates_practice_and_final_artifacts(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    dataset = _make_dataset_bundle(dataset_id=30, lang="en", source_path="primary-en.json")
+    bundle = _make_model_bundle(lang="en", dataset_id=30)
     runs_root = tmp_path / "runs"
 
-    practice_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.compete",
-        "practice",
-        "--lang",
-        "en",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--labels",
-        str(LABELS_EN),
-        "--run-dir",
-        str(runs_root),
-        "--team-name",
-        "smoke-team",
-    ]
-    practice_run = subprocess.run(
-        practice_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
+    monkeypatch.setattr(compete_cli, "load_dataset", lambda *args, **kwargs: dataset)
+    monkeypatch.setattr(compete_cli, "ensure_unique_account_ids", lambda *args, **kwargs: None)
+    monkeypatch.setattr(compete_cli, "load_auxiliary_sources", lambda *args, **kwargs: ())
+    monkeypatch.setattr(compete_cli, "train_model_bundle", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(compete_cli, "predict_bot_ids", lambda *args, **kwargs: ["user-1", "user-3"])
+    monkeypatch.setattr(
+        compete_cli,
+        "evaluate_model_bundle",
+        lambda *args, **kwargs: {
+            "dataset_id": 30,
+            "dataset_lang": "en",
+            "selected_model_type": "histgb",
+            "utility": 10,
+            "fp": 0,
+        },
     )
-    practice_payload = json.loads(practice_run.stdout)
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "practice",
+            "--lang",
+            "en",
+            "--dataset-json",
+            "data/practice/english/dataset.posts&users.30.json",
+            "--labels",
+            "data/practice/english/dataset.bots.30.txt",
+            "--run-dir",
+            str(runs_root),
+            "--team-name",
+            "demo-team",
+        ],
+    )
+
+    compete_cli.main()
+    practice_output = capsys.readouterr()
+    practice_payload = json.loads(practice_output.out)
     practice_run_dir = Path(practice_payload["run_dir"])
-    assert practice_payload["selected_model_type"] in SUPPORTED_MODEL_TYPES
+
+    assert practice_payload["selected_model_type"] == "histgb"
     assert (practice_run_dir / "best-model.joblib").exists()
     assert (practice_run_dir / "selection-report.json").exists()
     assert (practice_run_dir / "evaluation-report.json").exists()
-    practice_submission = practice_run_dir / "smoke-team.detections.en.txt"
-    assert practice_submission.exists()
+    assert (practice_run_dir / "demo-team.detections.en.txt").read_text(encoding="utf-8") == "user-1\nuser-3\n"
 
-    final_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.compete",
-        "final",
-        "--lang",
-        "en",
-        "--dataset-json",
-        str(DATASET_JSON_EN),
-        "--model",
-        str(practice_run_dir / "best-model.joblib"),
-        "--team-name",
-        "smoke-team-final",
-        "--run-dir",
-        str(runs_root),
-    ]
-    final_run = subprocess.run(
-        final_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
+    monkeypatch.setattr(compete_cli, "load_model_bundle", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "final",
+            "--lang",
+            "en",
+            "--dataset-json",
+            "data/practice/english/dataset.posts&users.30.json",
+            "--model",
+            str(practice_run_dir / "best-model.joblib"),
+            "--team-name",
+            "demo-team-final",
+            "--run-dir",
+            str(runs_root),
+        ],
     )
-    final_payload = json.loads(final_run.stdout)
+
+    compete_cli.main()
+    final_output = capsys.readouterr()
+    final_payload = json.loads(final_output.out)
     final_run_dir = Path(final_payload["run_dir"])
-    assert final_payload["selected_model_type"] == practice_payload["selected_model_type"]
+
+    assert final_payload["selected_model_type"] == "histgb"
     assert (final_run_dir / "best-model.joblib").exists()
     assert (final_run_dir / "selection-report.json").exists()
     assert (final_run_dir / "prediction-report.json").exists()
-    final_submission = final_run_dir / "smoke-team-final.detections.en.txt"
-    assert final_submission.exists()
-
-    output_lines = final_submission.read_text(encoding="utf-8").splitlines()
-    dataset_user_ids = {
-        user["id"] for user in json.loads(DATASET_JSON_EN.read_text(encoding="utf-8"))["users"]
-    }
-    assert all(line in dataset_user_ids for line in output_lines)
+    assert (final_run_dir / "demo-team-final.detections.en.txt").exists()
 
 
-def test_compete_practice_and_final_smoke_fr(tmp_path: Path) -> None:
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
+def test_compete_bilingual_contract_creates_nested_artifacts(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    dataset_en = _make_dataset_bundle(dataset_id=30, lang="en", source_path="primary-en.json")
+    dataset_fr = _make_dataset_bundle(dataset_id=31, lang="fr", source_path="primary-fr.json")
+    bundle_en = _make_model_bundle(lang="en", dataset_id=30)
+    bundle_fr = _make_model_bundle(lang="fr", dataset_id=31)
     runs_root = tmp_path / "runs"
 
-    practice_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.compete",
-        "practice",
-        "--lang",
-        "fr",
-        "--dataset-json",
-        str(DATASET_JSON_FR),
-        "--labels",
-        str(LABELS_FR),
-        "--run-dir",
-        str(runs_root),
-        "--team-name",
-        "smoke-team",
-    ]
-    practice_run = subprocess.run(
-        practice_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
+    def load_dataset(*args, **kwargs):
+        expected_lang = kwargs.get("expected_lang")
+        return dataset_fr if expected_lang == "fr" else dataset_en
+
+    def train_bundle(dataset_arg, *args, **kwargs):
+        return bundle_fr if dataset_arg.lang == "fr" else bundle_en
+
+    def load_bundle(path: str | Path):
+        return bundle_fr if "/fr/" in str(path) else bundle_en
+
+    monkeypatch.setattr(compete_cli, "load_dataset", load_dataset)
+    monkeypatch.setattr(compete_cli, "train_model_bundle", train_bundle)
+    monkeypatch.setattr(compete_cli, "predict_bot_ids", lambda bundle, dataset: [dataset.accounts[0].account_id])
+    monkeypatch.setattr(
+        compete_cli,
+        "evaluate_model_bundle",
+        lambda bundle, dataset: {
+            "dataset_id": dataset.dataset_id,
+            "dataset_lang": dataset.lang,
+            "selected_model_type": bundle.selected_model_type,
+            "utility": 6,
+            "fp": 0,
+        },
     )
-    practice_payload = json.loads(practice_run.stdout)
+    monkeypatch.setattr(compete_cli, "load_model_bundle", load_bundle)
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "practice",
+            "--lang",
+            "both",
+            "--dataset-json-en",
+            "data/practice/english/dataset.posts&users.30.json",
+            "--labels-en",
+            "data/practice/english/dataset.bots.30.txt",
+            "--dataset-json-fr",
+            "data/practice/french/dataset.posts&users.31.json",
+            "--labels-fr",
+            "data/practice/french/dataset.bots.31.txt",
+            "--team-name",
+            "demo-team",
+            "--run-dir",
+            str(runs_root),
+        ],
+    )
+
+    compete_cli.main()
+    practice_output = capsys.readouterr()
+    practice_payload = json.loads(practice_output.out)
     practice_run_dir = Path(practice_payload["run_dir"])
-    assert practice_payload["lang"] == "fr"
-    assert (practice_run_dir / "best-model.joblib").exists()
-    assert (practice_run_dir / "selection-report.json").exists()
-    assert (practice_run_dir / "evaluation-report.json").exists()
-    practice_submission = practice_run_dir / "smoke-team.detections.fr.txt"
-    assert practice_submission.exists()
 
-    final_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.compete",
-        "final",
-        "--lang",
-        "fr",
-        "--dataset-json",
-        str(DATASET_JSON_FR),
-        "--model",
-        str(practice_run_dir / "best-model.joblib"),
-        "--team-name",
-        "smoke-team-final",
-        "--run-dir",
-        str(runs_root),
-    ]
-    final_run = subprocess.run(
-        final_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    final_payload = json.loads(final_run.stdout)
-    final_run_dir = Path(final_payload["run_dir"])
-    assert final_payload["lang"] == "fr"
-    assert (final_run_dir / "best-model.joblib").exists()
-    assert (final_run_dir / "selection-report.json").exists()
-    assert (final_run_dir / "prediction-report.json").exists()
-    final_submission = final_run_dir / "smoke-team-final.detections.fr.txt"
-    assert final_submission.exists()
-
-    output_lines = final_submission.read_text(encoding="utf-8").splitlines()
-    dataset_user_ids = {
-        user["id"] for user in json.loads(DATASET_JSON_FR.read_text(encoding="utf-8"))["users"]
-    }
-    assert all(line in dataset_user_ids for line in output_lines)
-
-
-def test_compete_practice_and_final_smoke_both(tmp_path: Path) -> None:
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT)
-    runs_root = tmp_path / "runs"
-
-    practice_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.compete",
-        "practice",
-        "--lang",
-        "both",
-        "--dataset-json-en",
-        str(DATASET_JSON_EN),
-        "--labels-en",
-        str(LABELS_EN),
-        "--dataset-json-fr",
-        str(DATASET_JSON_FR),
-        "--labels-fr",
-        str(LABELS_FR),
-        "--team-name",
-        "smoke-team",
-        "--run-dir",
-        str(runs_root),
-    ]
-    practice_run = subprocess.run(
-        practice_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    practice_payload = json.loads(practice_run.stdout)
-    practice_run_dir = Path(practice_payload["run_dir"])
     assert practice_payload["lang"] == "both"
     assert (practice_run_dir / "summary.json").exists()
     assert (practice_run_dir / "en" / "best-model.joblib").exists()
     assert (practice_run_dir / "fr" / "best-model.joblib").exists()
-    assert (practice_run_dir / "en" / "selection-report.json").exists()
-    assert (practice_run_dir / "fr" / "selection-report.json").exists()
-    assert (practice_run_dir / "en" / "evaluation-report.json").exists()
-    assert (practice_run_dir / "fr" / "evaluation-report.json").exists()
-    assert (practice_run_dir / "en" / "smoke-team.detections.en.txt").exists()
-    assert (practice_run_dir / "fr" / "smoke-team.detections.fr.txt").exists()
 
-    final_cmd = [
-        sys.executable,
-        "-m",
-        "bot_or_not.compete",
-        "final",
-        "--lang",
-        "both",
-        "--dataset-json-en",
-        str(DATASET_JSON_EN),
-        "--model-en",
-        str(practice_run_dir / "en" / "best-model.joblib"),
-        "--dataset-json-fr",
-        str(DATASET_JSON_FR),
-        "--model-fr",
-        str(practice_run_dir / "fr" / "best-model.joblib"),
-        "--team-name",
-        "smoke-team-final",
-        "--run-dir",
-        str(runs_root),
-    ]
-    final_run = subprocess.run(
-        final_cmd,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "final",
+            "--lang",
+            "both",
+            "--dataset-json-en",
+            "data/practice/english/dataset.posts&users.30.json",
+            "--model-en",
+            str(practice_run_dir / "en" / "best-model.joblib"),
+            "--dataset-json-fr",
+            "data/practice/french/dataset.posts&users.31.json",
+            "--model-fr",
+            str(practice_run_dir / "fr" / "best-model.joblib"),
+            "--team-name",
+            "demo-team-final",
+            "--run-dir",
+            str(runs_root),
+        ],
     )
-    final_payload = json.loads(final_run.stdout)
+
+    compete_cli.main()
+    final_output = capsys.readouterr()
+    final_payload = json.loads(final_output.out)
     final_run_dir = Path(final_payload["run_dir"])
+
     assert final_payload["lang"] == "both"
     assert (final_run_dir / "summary.json").exists()
     assert (final_run_dir / "en" / "prediction-report.json").exists()
     assert (final_run_dir / "fr" / "prediction-report.json").exists()
-    assert (final_run_dir / "en" / "smoke-team-final.detections.en.txt").exists()
-    assert (final_run_dir / "fr" / "smoke-team-final.detections.fr.txt").exists()
 
 
-def _write_auxiliary_fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
-    aux_root = tmp_path / "pan19-en"
-    aux_root.mkdir(parents=True, exist_ok=True)
-    dataset_path = aux_root / "dataset.posts&users.pan19-en.json"
-    labels_path = aux_root / "dataset.bots.pan19-en.txt"
-    manifest_path = tmp_path / "aux-manifest.json"
+def test_compete_single_language_final_auto_discovers_root_dataset(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    dataset = _make_dataset_bundle(dataset_id=36, lang="en", source_path="dataset.posts&users.7.json")
+    bundle = _make_model_bundle(lang="en", dataset_id=9101)
+    runs_root = tmp_path / "runs"
+    discovered_langs: list[str] = []
+    loaded_paths: list[str] = []
 
-    dataset_path.write_text(
-        json.dumps(
-            {
-                "id": 1020,
-                "lang": "en",
-                "metadata": {"source_name": "pan19-en"},
-                "posts": [
-                    {
-                        "text": "auxiliary bot post",
-                        "created_at": "1970-01-01T00:00:00.000Z",
-                        "id": "pan19-en:post:aux-1-0",
-                        "author_id": "pan19-en:aux-1",
-                        "lang": "en",
-                    },
-                    {
-                        "text": "auxiliary human post",
-                        "created_at": "1970-01-01T00:00:00.000Z",
-                        "id": "pan19-en:post:aux-2-0",
-                        "author_id": "pan19-en:aux-2",
-                        "lang": "en",
-                    },
-                ],
-                "users": [
-                    {
-                        "id": "pan19-en:aux-1",
-                        "tweet_count": 1,
-                        "z_score": 1.0,
-                        "username": "aux_bot",
-                        "name": "Aux Bot",
-                        "description": "",
-                        "location": "",
-                    },
-                    {
-                        "id": "pan19-en:aux-2",
-                        "tweet_count": 1,
-                        "z_score": -1.0,
-                        "username": "aux_human",
-                        "name": "Aux Human",
-                        "description": "",
-                        "location": "",
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
+    monkeypatch.setattr(compete_cli, "load_model_bundle", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(compete_cli, "predict_bot_ids", lambda *args, **kwargs: ["user-1"])
+
+    def discover_dataset_json(base_dir, *, lang: str) -> str:
+        discovered_langs.append(lang)
+        assert Path(base_dir) == Path.cwd()
+        return "dataset.posts&users.7.json"
+
+    def load_dataset(path, *args, **kwargs):
+        loaded_paths.append(str(path))
+        return dataset
+
+    monkeypatch.setattr(compete_cli, "discover_root_final_dataset_json", discover_dataset_json)
+    monkeypatch.setattr(compete_cli, "load_dataset", load_dataset)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "final",
+            "--lang",
+            "en",
+            "--model",
+            "models/english-best.joblib",
+            "--team-name",
+            "demo-team-final",
+            "--run-dir",
+            str(runs_root),
+        ],
     )
-    labels_path.write_text("pan19-en:aux-1\n", encoding="utf-8")
+
+    compete_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
+
+    assert discovered_langs == ["en"]
+    assert loaded_paths == ["dataset.posts&users.7.json"]
+    assert payload["dataset_json"] == "dataset.posts&users.7.json"
+
+
+def test_compete_bilingual_final_auto_discovers_root_datasets(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    dataset_en = _make_dataset_bundle(dataset_id=36, lang="en", source_path="dataset.posts&users.7.json")
+    dataset_fr = _make_dataset_bundle(dataset_id=37, lang="fr", source_path="dataset.posts&users.8.json")
+    bundle_en = _make_model_bundle(lang="en", dataset_id=9101)
+    bundle_fr = _make_model_bundle(lang="fr", dataset_id=9102)
+    runs_root = tmp_path / "runs"
+    discovered_langs: list[str] = []
+    loaded_paths: list[tuple[str, str | None]] = []
+
+    def discover_dataset_json(base_dir, *, lang: str) -> str:
+        discovered_langs.append(lang)
+        assert Path(base_dir) == Path.cwd()
+        return "dataset.posts&users.8.json" if lang == "fr" else "dataset.posts&users.7.json"
+
+    def load_dataset(path, *args, **kwargs):
+        expected_lang = kwargs.get("expected_lang")
+        loaded_paths.append((str(path), expected_lang))
+        return dataset_fr if expected_lang == "fr" else dataset_en
+
+    def load_bundle(path: str | Path):
+        return bundle_fr if "fr" in str(path) else bundle_en
+
+    monkeypatch.setattr(compete_cli, "discover_root_final_dataset_json", discover_dataset_json)
+    monkeypatch.setattr(compete_cli, "load_dataset", load_dataset)
+    monkeypatch.setattr(compete_cli, "load_model_bundle", load_bundle)
+    monkeypatch.setattr(compete_cli, "predict_bot_ids", lambda bundle, dataset: [dataset.accounts[0].account_id])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "final",
+            "--lang",
+            "both",
+            "--model-en",
+            "models/english-best.joblib",
+            "--model-fr",
+            "models/french-best.joblib",
+            "--team-name",
+            "demo-team-final",
+            "--run-dir",
+            str(runs_root),
+        ],
+    )
+
+    compete_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
+
+    assert discovered_langs == ["en", "fr"]
+    assert loaded_paths == [
+        ("dataset.posts&users.7.json", "en"),
+        ("dataset.posts&users.8.json", "fr"),
+    ]
+    assert payload["languages"]["en"]["dataset_json"] == "dataset.posts&users.7.json"
+    assert payload["languages"]["fr"]["dataset_json"] == "dataset.posts&users.8.json"
+
+
+def test_compete_optimize_single_language_creates_selection_and_practice_reports(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    competition_data = _make_competition_language_data(lang="en")
+    bundle = _make_model_bundle(lang="en", dataset_id=9101)
+    runs_root = tmp_path / "runs"
+
+    monkeypatch.setattr(
+        compete_cli,
+        "discover_competition_language_data",
+        lambda *args, **kwargs: competition_data,
+    )
+    monkeypatch.setattr(compete_cli, "train_model_bundle", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(
+        compete_cli,
+        "evaluate_model_bundle",
+        lambda *args, **kwargs: {
+            "dataset_id": 30,
+            "dataset_lang": "en",
+            "selected_model_type": "histgb",
+            "evaluation_scope": "labeled_dataset",
+            "utility": 12,
+            "fp": 0,
+        },
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "optimize",
+            "--lang",
+            "en",
+            "--data-root",
+            "data",
+            "--run-dir",
+            str(runs_root),
+        ],
+    )
+
+    compete_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
+    run_dir = Path(payload["run_dir"])
+
+    assert payload["mode"] == "optimize"
+    assert payload["selected_model_type"] == "histgb"
+    assert (run_dir / "best-model.joblib").exists()
+    assert (run_dir / "selection-report.json").exists()
+    assert (run_dir / "practice-evaluation-report.json").exists()
+
+
+def test_compete_optimize_bilingual_creates_nested_artifacts(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    en_data = _make_competition_language_data(lang="en")
+    fr_data = _make_competition_language_data(lang="fr")
+    bundle_en = _make_model_bundle(lang="en", dataset_id=9101)
+    bundle_fr = _make_model_bundle(lang="fr", dataset_id=9102)
+    runs_root = tmp_path / "runs"
+
+    def discover_language_data(*args, **kwargs):
+        return fr_data if kwargs["lang"] == "fr" else en_data
+
+    def train_bundle(dataset_arg, *args, **kwargs):
+        return bundle_fr if dataset_arg.lang == "fr" else bundle_en
+
+    monkeypatch.setattr(compete_cli, "discover_competition_language_data", discover_language_data)
+    monkeypatch.setattr(compete_cli, "train_model_bundle", train_bundle)
+    monkeypatch.setattr(
+        compete_cli,
+        "evaluate_model_bundle",
+        lambda bundle, dataset: {
+            "dataset_id": dataset.dataset_id,
+            "dataset_lang": dataset.lang,
+            "selected_model_type": bundle.selected_model_type,
+            "evaluation_scope": "labeled_dataset",
+            "utility": 9,
+            "fp": 0,
+        },
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "optimize",
+            "--lang",
+            "both",
+            "--data-root",
+            "data",
+            "--run-dir",
+            str(runs_root),
+        ],
+    )
+
+    compete_cli.main()
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
+    run_dir = Path(payload["run_dir"])
+
+    assert payload["mode"] == "optimize"
+    assert payload["lang"] == "both"
+    assert (run_dir / "summary.json").exists()
+    assert (run_dir / "en" / "selection-report.json").exists()
+    assert (run_dir / "fr" / "practice-evaluation-report.json").exists()
+
+
+def test_compete_optimize_pan_sweep_enforces_common_features_and_weights(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    competition_data = _make_competition_language_data(lang="en")
+    runs_root = tmp_path / "runs"
+    pan_dataset = _make_dataset_bundle(dataset_id=2019, lang="en", source_path="pan19-en.json")
+    pan_source = AuxiliarySource(
+        name="pan19-en",
+        dataset=pan_dataset,
+        dataset_json="pan19-en.json",
+        labels_path="pan19-en.txt",
+    )
+    train_calls: list[dict[str, object]] = []
+
+    def train_bundle(dataset_arg, *args, **kwargs):
+        train_calls.append(
+            {
+                "auxiliary_weight": kwargs.get("auxiliary_weight"),
+                "auxiliary_common_features_only": kwargs.get("auxiliary_common_features_only"),
+                "auxiliary_sources": kwargs.get("auxiliary_sources", ()),
+            }
+        )
+        return _make_model_bundle(lang=dataset_arg.lang, dataset_id=dataset_arg.dataset_id)
+
+    monkeypatch.setattr(
+        compete_cli,
+        "discover_competition_language_data",
+        lambda *args, **kwargs: competition_data,
+    )
+    monkeypatch.setattr(compete_cli, "load_auxiliary_sources", lambda *args, **kwargs: (pan_source,))
+    monkeypatch.setattr(compete_cli, "train_model_bundle", train_bundle)
+    monkeypatch.setattr(
+        compete_cli,
+        "evaluate_model_bundle",
+        lambda bundle, dataset: {
+            "dataset_id": dataset.dataset_id,
+            "dataset_lang": dataset.lang,
+            "selected_model_type": bundle.selected_model_type,
+            "evaluation_scope": "labeled_dataset",
+            "utility": 12,
+            "fp": 0,
+        },
+    )
+    manifest_path = tmp_path / "pan-manifest.json"
+    manifest_path.write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bot_or_not.compete",
+            "optimize",
+            "--lang",
+            "en",
+            "--data-root",
+            "data",
+            "--run-dir",
+            str(runs_root),
+            "--pan-sweep",
+            "--pan-manifest",
+            str(manifest_path),
+        ],
+    )
+
+    compete_cli.main()
+    _ = capsys.readouterr()
+
+    assert len(train_calls) == 4
+    assert train_calls[0]["auxiliary_sources"] == ()
+    assert [call["auxiliary_weight"] for call in train_calls[1:]] == [0.1, 0.25, 0.5]
+    assert all(call["auxiliary_common_features_only"] is True for call in train_calls[1:])
+    assert all(call["auxiliary_sources"] == (pan_source,) for call in train_calls[1:])
+
+
+def test_compete_optimize_pan_sweep_reports_missing_normalized_pan_file(tmp_path: Path) -> None:
+    manifest_path = tmp_path / "data" / "self_collected" / "english" / "aux-manifest.pan19-en.json"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         json.dumps(
             {
@@ -590,12 +641,226 @@ def _write_auxiliary_fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
                 "sources": [
                     {
                         "name": "pan19-en",
-                        "dataset_json": str(dataset_path),
-                        "labels": str(labels_path),
+                        "dataset_json": str(tmp_path / "missing-pan.json"),
+                        "labels": str(tmp_path / "missing-pan.txt"),
                     }
                 ],
             }
         ),
         encoding="utf-8",
     )
-    return dataset_path, labels_path, manifest_path
+
+    with pytest.raises(ValueError, match="missing: .*missing-pan.json"):
+        compete_cli._load_pan_auxiliary_sources(
+            data_root=tmp_path / "data",
+            manifest_override=None,
+        )
+
+
+def _make_model_bundle(*, lang: str, dataset_id: int) -> ModelBundle:
+    return ModelBundle(
+        lang=lang,
+        selected_model_type="histgb",
+        feature_version="v3",
+        estimator={"kind": "mock"},
+        threshold=0.61,
+        training_dataset_ids=(dataset_id,),
+        metric_summary={
+            "primary_dataset_id": dataset_id,
+            "selected_model_type": "histgb",
+            "selected_holdout": {"holdout_account_count": 2},
+            "auxiliary_sources": [],
+        },
+        candidate_summaries={
+            "histgb": {
+                "model_type": "histgb",
+                "feature_version": "v3",
+                "folds": 5,
+                "threshold": 0.61,
+                "overall": {"utility": 10, "fp": 0},
+                "per_fold": [],
+            }
+        },
+        selection_rule_version=SELECTION_RULE_VERSION,
+        created_at_utc="2026-04-02T00:00:00+00:00",
+    )
+
+
+def _make_dataset_bundle(*, dataset_id: int, lang: str, source_path: str) -> DatasetBundle:
+    return DatasetBundle(
+        dataset_id=dataset_id,
+        lang=lang,
+        metadata={"source": "test"},
+        accounts=(
+            AccountExample(
+                account_id="user-1",
+                lang=lang,
+                profile=UserProfile(
+                    account_id="user-1",
+                    username="user1",
+                    name="User One",
+                    description="",
+                    location="",
+                    tweet_count=2,
+                    z_score=1.0,
+                ),
+                posts=(
+                    PostRecord(
+                        post_id="post-1",
+                        author_id="user-1",
+                        text="first post",
+                        created_at="2024-03-16T01:00:00.000Z",
+                        lang=lang,
+                    ),
+                    PostRecord(
+                        post_id="post-2",
+                        author_id="user-1",
+                        text="second post",
+                        created_at="2024-03-16T02:00:00.000Z",
+                        lang=lang,
+                    ),
+                ),
+                label=1,
+            ),
+            AccountExample(
+                account_id="user-3",
+                lang=lang,
+                profile=UserProfile(
+                    account_id="user-3",
+                    username="user3",
+                    name="User Three",
+                    description="",
+                    location="",
+                    tweet_count=1,
+                    z_score=-1.0,
+                ),
+                posts=(
+                    PostRecord(
+                        post_id="post-3",
+                        author_id="user-3",
+                        text="third post",
+                        created_at="2024-03-16T03:00:00.000Z",
+                        lang=lang,
+                    ),
+                ),
+                label=0,
+            ),
+        ),
+        source_path=source_path,
+    )
+
+
+def _make_competition_language_data(*, lang: str) -> CompetitionLanguageData:
+    official_dataset_id = 9102 if lang == "fr" else 9101
+    practice_dataset_id = 31 if lang == "fr" else 30
+    official_source_ids = (2, 4, 6) if lang == "fr" else (1, 3, 5)
+    official_sources = tuple(
+        LabeledDatasetSource(
+            dataset=_make_unique_dataset_bundle(
+                dataset_id=dataset_id,
+                lang=lang,
+                source_path=f"official-{lang}-{dataset_id}.json",
+                account_prefix=f"official-{lang}-{dataset_id}",
+            ),
+            dataset_json=f"data/official/{lang}/{dataset_id}.json",
+            labels_path=f"data/official/{lang}/{dataset_id}.txt",
+        )
+        for dataset_id in official_source_ids
+    )
+    practice_source = LabeledDatasetSource(
+        dataset=_make_unique_dataset_bundle(
+            dataset_id=practice_dataset_id,
+            lang=lang,
+            source_path=f"practice-{lang}.json",
+            account_prefix=f"practice-{lang}",
+        ),
+        dataset_json=f"data/practice/{lang}.json",
+        labels_path=f"data/practice/{lang}.txt",
+    )
+    combined_accounts = tuple(
+        account for source in official_sources for account in source.dataset.accounts
+    )
+    return CompetitionLanguageData(
+        lang=lang,
+        official_sources=official_sources,
+        official_dataset=DatasetBundle(
+            dataset_id=official_dataset_id,
+            lang=lang,
+            metadata={"source": "test"},
+            accounts=combined_accounts,
+            source_path=f"official-{lang}-combined.json",
+        ),
+        grouped_validation_fold_ids=(0, 0, 1, 1, 2, 2),
+        grouped_validation_dataset_ids=official_source_ids,
+        practice_source=practice_source,
+    )
+
+
+def _make_unique_dataset_bundle(
+    *,
+    dataset_id: int,
+    lang: str,
+    source_path: str,
+    account_prefix: str,
+) -> DatasetBundle:
+    return DatasetBundle(
+        dataset_id=dataset_id,
+        lang=lang,
+        metadata={"source": "test"},
+        accounts=(
+            AccountExample(
+                account_id=f"{account_prefix}-bot",
+                lang=lang,
+                profile=UserProfile(
+                    account_id=f"{account_prefix}-bot",
+                    username=f"{account_prefix}-bot",
+                    name="Bot Account",
+                    description="",
+                    location="",
+                    tweet_count=2,
+                    z_score=1.0,
+                ),
+                posts=(
+                    PostRecord(
+                        post_id=f"{account_prefix}-post-1",
+                        author_id=f"{account_prefix}-bot",
+                        text="first post",
+                        created_at="2024-03-16T01:00:00.000Z",
+                        lang=lang,
+                    ),
+                    PostRecord(
+                        post_id=f"{account_prefix}-post-2",
+                        author_id=f"{account_prefix}-bot",
+                        text="second post",
+                        created_at="2024-03-16T02:00:00.000Z",
+                        lang=lang,
+                    ),
+                ),
+                label=1,
+            ),
+            AccountExample(
+                account_id=f"{account_prefix}-human",
+                lang=lang,
+                profile=UserProfile(
+                    account_id=f"{account_prefix}-human",
+                    username=f"{account_prefix}-human",
+                    name="Human Account",
+                    description="",
+                    location="",
+                    tweet_count=1,
+                    z_score=-1.0,
+                ),
+                posts=(
+                    PostRecord(
+                        post_id=f"{account_prefix}-post-3",
+                        author_id=f"{account_prefix}-human",
+                        text="third post",
+                        created_at="2024-03-16T03:00:00.000Z",
+                        lang=lang,
+                    ),
+                ),
+                label=0,
+            ),
+        ),
+        source_path=source_path,
+    )

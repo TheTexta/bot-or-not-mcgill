@@ -2,8 +2,19 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
-from .data import ensure_unique_account_ids, load_auxiliary_sources, load_dataset
+from .data import (
+    CompetitionLanguageData,
+    DatasetValidationError,
+    describe_labeled_sources,
+    discover_competition_language_data,
+    discover_root_final_dataset_json,
+    ensure_disjoint_datasets,
+    ensure_unique_account_ids,
+    load_auxiliary_sources,
+    load_dataset,
+)
 from .io_utils import (
     default_submission_path,
     ensure_subdir,
@@ -16,6 +27,8 @@ from .io_utils import (
 )
 from .modeling import evaluate_model_bundle, predict_bot_ids, train_model_bundle
 from .progress import ProgressBar, log_status
+
+PAN_SWEEP_WEIGHTS = (0.1, 0.25, 0.5)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -79,17 +92,71 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("en", "fr", "both"),
         help="Run English, French, or both language workflows.",
     )
-    final.add_argument("--dataset-json", help="Path to dataset.posts&users.*.json for single-language runs.")
+    final.add_argument(
+        "--dataset-json",
+        help=(
+            "Optional path to dataset.posts&users.*.json for single-language runs. "
+            "If omitted, the command auto-discovers a root-level final dataset for the requested language."
+        ),
+    )
     final.add_argument("--model", help="Path to an existing ModelBundle artifact for single-language runs.")
-    final.add_argument("--dataset-json-en", help="English dataset path for bilingual runs.")
+    final.add_argument(
+        "--dataset-json-en",
+        help=(
+            "Optional English dataset path for bilingual runs. "
+            "If omitted, the command auto-discovers a root-level English final dataset."
+        ),
+    )
     final.add_argument("--model-en", help="English model path for bilingual runs.")
-    final.add_argument("--dataset-json-fr", help="French dataset path for bilingual runs.")
+    final.add_argument(
+        "--dataset-json-fr",
+        help=(
+            "Optional French dataset path for bilingual runs. "
+            "If omitted, the command auto-discovers a root-level French final dataset."
+        ),
+    )
     final.add_argument("--model-fr", help="French model path for bilingual runs.")
     final.add_argument("--team-name", required=True, help="Team name used in the final detections file.")
     final.add_argument(
         "--run-dir",
         required=True,
         help="Base directory under which a timestamped run folder will be created.",
+    )
+
+    optimize = subparsers.add_parser(
+        "optimize",
+        help="Train official-first models and score the labeled practice dataset as external evaluation.",
+    )
+    optimize.add_argument(
+        "--lang",
+        required=True,
+        choices=("en", "fr", "both"),
+        help="Run English, French, or both language optimize workflows.",
+    )
+    optimize.add_argument(
+        "--data-root",
+        default="data",
+        help="Base data directory containing official, practice, and self_collected splits.",
+    )
+    optimize.add_argument(
+        "--run-dir",
+        required=True,
+        help="Base directory under which a timestamped run folder will be created.",
+    )
+    optimize.add_argument(
+        "--folds",
+        type=int,
+        default=3,
+        help="Fallback stratified fold count when grouped official validation is unavailable.",
+    )
+    optimize.add_argument(
+        "--pan-sweep",
+        action="store_true",
+        help="For English optimize runs, evaluate PAN 2019 auxiliary weights 0.1, 0.25, and 0.5.",
+    )
+    optimize.add_argument(
+        "--pan-manifest",
+        help="Optional override for the English PAN auxiliary manifest used with --pan-sweep.",
     )
 
     return parser
@@ -102,6 +169,16 @@ def main() -> None:
             _run_bilingual_practice(args)
         else:
             _run_single_language_practice(args)
+        return
+    if args.command == "optimize":
+        if args.pan_manifest and not args.pan_sweep:
+            raise ValueError("--pan-manifest requires --pan-sweep.")
+        if args.lang == "fr" and args.pan_sweep:
+            raise ValueError("--pan-sweep is supported only for English or bilingual optimize runs.")
+        if args.lang == "both":
+            _run_bilingual_optimize(args)
+        else:
+            _run_single_language_optimize(args)
         return
     if args.lang == "both":
         _run_bilingual_final(args)
@@ -148,12 +225,13 @@ def _run_single_language_practice(args: argparse.Namespace) -> None:
 
 
 def _run_single_language_final(args: argparse.Namespace) -> None:
-    if not args.dataset_json or not args.model:
-        raise ValueError("Single-language final runs require --dataset-json and --model.")
+    if not args.model:
+        raise ValueError("Single-language final runs require --model.")
     log_status(f"Loading saved model from {args.model}.")
     bundle = load_model_bundle(args.model)
-    log_status(f"Loading final dataset from {args.dataset_json}.")
-    dataset = load_dataset(args.dataset_json, expected_lang=bundle.lang)
+    dataset_json = args.dataset_json or _discover_final_dataset_json(lang=args.lang)
+    log_status(f"Loading final dataset from {dataset_json}.")
+    dataset = load_dataset(dataset_json, expected_lang=bundle.lang)
     run_dir = make_run_directory(args.run_dir, dataset.lang, args.team_name)
     log_status(f"Created final run directory {run_dir}.")
 
@@ -163,6 +241,21 @@ def _run_single_language_final(args: argparse.Namespace) -> None:
         source_model=args.model,
         team_name=args.team_name,
         run_dir=run_dir,
+    )
+    print_json({"run_dir": str(run_dir), **result})
+
+
+def _run_single_language_optimize(args: argparse.Namespace) -> None:
+    competition_data = discover_competition_language_data(args.data_root, lang=args.lang)
+    run_dir = make_run_directory(args.run_dir, args.lang, "official-first-optimize")
+    log_status(f"Created optimize run directory {run_dir}.")
+    result = _materialize_optimize_language_run(
+        competition_data=competition_data,
+        data_root=Path(args.data_root),
+        run_dir=run_dir,
+        fallback_folds=args.folds,
+        pan_sweep=bool(args.pan_sweep),
+        pan_manifest=args.pan_manifest,
     )
     print_json({"run_dir": str(run_dir), **result})
 
@@ -223,18 +316,18 @@ def _run_bilingual_practice(args: argparse.Namespace) -> None:
 
 
 def _run_bilingual_final(args: argparse.Namespace) -> None:
-    if not all([args.dataset_json_en, args.model_en, args.dataset_json_fr, args.model_fr]):
-        raise ValueError(
-            "Bilingual final runs require --dataset-json-en, --model-en, --dataset-json-fr, and --model-fr."
-        )
+    if not all([args.model_en, args.model_fr]):
+        raise ValueError("Bilingual final runs require --model-en and --model-fr.")
     run_dir = make_run_directory(args.run_dir, "both", args.team_name)
     log_status(f"Created bilingual final run directory {run_dir}.")
     language_bar = ProgressBar("Bilingual final languages", 2)
 
     en_bundle = load_model_bundle(args.model_en)
     fr_bundle = load_model_bundle(args.model_fr)
-    en_dataset = load_dataset(args.dataset_json_en, expected_lang="en")
-    fr_dataset = load_dataset(args.dataset_json_fr, expected_lang="fr")
+    en_dataset_json = args.dataset_json_en or _discover_final_dataset_json(lang="en")
+    fr_dataset_json = args.dataset_json_fr or _discover_final_dataset_json(lang="fr")
+    en_dataset = load_dataset(en_dataset_json, expected_lang="en")
+    fr_dataset = load_dataset(fr_dataset_json, expected_lang="fr")
     log_status("Scoring English final dataset.")
     en_result = _materialize_final_language_run(
         dataset=en_dataset,
@@ -264,6 +357,49 @@ def _run_bilingual_final(args: argparse.Namespace) -> None:
     summary_path = run_dir / "summary.json"
     write_json_file(summary, summary_path)
     log_status(f"Wrote bilingual final summary to {summary_path}.")
+    print_json(summary)
+
+
+def _run_bilingual_optimize(args: argparse.Namespace) -> None:
+    run_dir = make_run_directory(args.run_dir, "both", "official-first-optimize")
+    log_status(f"Created bilingual optimize run directory {run_dir}.")
+    language_bar = ProgressBar("Bilingual optimize languages", 2)
+
+    en_data = discover_competition_language_data(args.data_root, lang="en")
+    fr_data = discover_competition_language_data(args.data_root, lang="fr")
+
+    log_status("Starting English optimize workflow.")
+    en_result = _materialize_optimize_language_run(
+        competition_data=en_data,
+        data_root=Path(args.data_root),
+        run_dir=ensure_subdir(run_dir, "en"),
+        fallback_folds=args.folds,
+        pan_sweep=bool(args.pan_sweep),
+        pan_manifest=args.pan_manifest,
+    )
+    language_bar.update(detail="english complete")
+
+    log_status("Starting French optimize workflow.")
+    fr_result = _materialize_optimize_language_run(
+        competition_data=fr_data,
+        data_root=Path(args.data_root),
+        run_dir=ensure_subdir(run_dir, "fr"),
+        fallback_folds=args.folds,
+        pan_sweep=False,
+        pan_manifest=None,
+    )
+    language_bar.update(detail="french complete")
+    language_bar.close("complete")
+
+    summary = _bilingual_summary_payload(
+        run_dir=run_dir,
+        mode="optimize",
+        en_result=en_result,
+        fr_result=fr_result,
+    )
+    summary_path = run_dir / "summary.json"
+    write_json_file(summary, summary_path)
+    log_status(f"Wrote bilingual optimize summary to {summary_path}.")
     print_json(summary)
 
 
@@ -431,6 +567,149 @@ def _materialize_final_language_run(
     }
 
 
+def _materialize_optimize_language_run(
+    *,
+    competition_data: CompetitionLanguageData,
+    data_root: Path,
+    run_dir: Path,
+    fallback_folds: int,
+    pan_sweep: bool,
+    pan_manifest: str | None,
+) -> dict[str, object]:
+    official_source_ids = [source.dataset.dataset_id for source in competition_data.official_sources]
+    log_status(
+        f"Optimizing lang={competition_data.lang} "
+        f"official_dataset_ids={official_source_ids} "
+        f"practice_dataset_id={competition_data.practice_source.dataset.dataset_id}."
+    )
+
+    baseline_trial = _run_optimize_trial(
+        trial_name="official_only",
+        competition_data=competition_data,
+        fallback_folds=fallback_folds,
+        auxiliary_sources=(),
+        auxiliary_weight=1.0,
+        auxiliary_common_features_only=False,
+    )
+    selected_trial = baseline_trial
+    aux_sweep_report: dict[str, object] | None = None
+
+    if pan_sweep:
+        pan_sources = _load_pan_auxiliary_sources(
+            data_root=data_root,
+            manifest_override=pan_manifest,
+        )
+        ensure_disjoint_datasets(
+            [
+                *(source.dataset for source in competition_data.official_sources),
+                competition_data.practice_source.dataset,
+                *(source.dataset for source in pan_sources),
+            ]
+        )
+        sweep_trials = [
+            _run_optimize_trial(
+                trial_name=f"pan_aux_weight_{weight:g}",
+                competition_data=competition_data,
+                fallback_folds=fallback_folds,
+                auxiliary_sources=pan_sources,
+                auxiliary_weight=weight,
+                auxiliary_common_features_only=True,
+            )
+            for weight in PAN_SWEEP_WEIGHTS
+        ]
+        promoted_trials = [
+            trial
+            for trial in sweep_trials
+            if _is_promotable_pan_trial(baseline_trial=baseline_trial, candidate_trial=trial)
+        ]
+        if promoted_trials:
+            selected_trial = max(promoted_trials, key=_optimize_trial_selection_key)
+        aux_sweep_report = {
+            "enabled": True,
+            "manifest": _resolve_pan_manifest_path(data_root, pan_manifest),
+            "baseline_trial": _optimize_trial_summary(baseline_trial),
+            "promoted_trial_name": None
+            if selected_trial["trial_name"] == baseline_trial["trial_name"]
+            else str(selected_trial["trial_name"]),
+            "trials": [
+                {
+                    **_optimize_trial_summary(trial),
+                    "promotable": _is_promotable_pan_trial(
+                        baseline_trial=baseline_trial,
+                        candidate_trial=trial,
+                    ),
+                }
+                for trial in sweep_trials
+            ],
+        }
+
+    model_path = run_dir / "best-model.joblib"
+    selection_report_path = run_dir / "selection-report.json"
+    practice_report_path = run_dir / "practice-evaluation-report.json"
+    artifacts = {
+        "best_model": str(model_path),
+        "selection_report": str(selection_report_path),
+        "practice_evaluation_report": str(practice_report_path),
+    }
+    if aux_sweep_report is not None:
+        artifacts["aux_sweep_report"] = str(run_dir / "aux-sweep-report.json")
+
+    save_model_bundle(selected_trial["bundle"], model_path)
+    log_status(f"Saved optimized model to {model_path}.")
+
+    selection_report = {
+        "mode": "optimize",
+        "lang": competition_data.lang,
+        "optimization_policy": "official_first",
+        "official_sources": describe_labeled_sources(competition_data.official_sources),
+        "practice_source": describe_labeled_sources([competition_data.practice_source])[0],
+        "selected_trial": _optimize_trial_summary(selected_trial),
+        "baseline_trial": _optimize_trial_summary(baseline_trial),
+        "selected_model_type": selected_trial["bundle"].selected_model_type,
+        "selection_rule_version": selected_trial["bundle"].selection_rule_version,
+        "threshold": selected_trial["bundle"].threshold,
+        "training_dataset_ids": list(selected_trial["bundle"].training_dataset_ids),
+        "candidate_summaries": selected_trial["bundle"].candidate_summaries,
+        "metric_summary": selected_trial["bundle"].metric_summary,
+        "artifacts": artifacts,
+    }
+    if aux_sweep_report is not None:
+        selection_report["aux_sweep_report"] = aux_sweep_report
+    write_json_file(selection_report, selection_report_path)
+    log_status(f"Wrote optimize selection report to {selection_report_path}.")
+
+    practice_report = {
+        "mode": "optimize",
+        "lang": competition_data.lang,
+        "official_sources": describe_labeled_sources(competition_data.official_sources),
+        "practice_source": describe_labeled_sources([competition_data.practice_source])[0],
+        "selected_trial": _optimize_trial_summary(selected_trial),
+        "baseline_trial": _optimize_trial_summary(baseline_trial),
+        "practice_evaluation": selected_trial["practice_evaluation"],
+        "artifacts": artifacts,
+    }
+    write_json_file(practice_report, practice_report_path)
+    log_status(f"Wrote optimize practice evaluation report to {practice_report_path}.")
+
+    if aux_sweep_report is not None:
+        aux_sweep_path = Path(artifacts["aux_sweep_report"])
+        write_json_file(aux_sweep_report, aux_sweep_path)
+        log_status(f"Wrote auxiliary sweep report to {aux_sweep_path}.")
+
+    return {
+        "lang": competition_data.lang,
+        "mode": "optimize",
+        "official_dataset_ids": official_source_ids,
+        "practice_dataset_id": competition_data.practice_source.dataset.dataset_id,
+        "selected_trial": _optimize_trial_summary(selected_trial),
+        "selected_model_type": selected_trial["bundle"].selected_model_type,
+        "threshold": selected_trial["bundle"].threshold,
+        "training_dataset_ids": list(selected_trial["bundle"].training_dataset_ids),
+        "practice_evaluation": selected_trial["practice_evaluation"],
+        "artifacts": artifacts,
+    }
+
+
 def _bilingual_summary_payload(
     *,
     run_dir: Path,
@@ -452,6 +731,135 @@ def _bilingual_summary_payload(
             "fr_dir": str(run_dir / "fr"),
         },
     }
+
+
+def _run_optimize_trial(
+    *,
+    trial_name: str,
+    competition_data: CompetitionLanguageData,
+    fallback_folds: int,
+    auxiliary_sources,
+    auxiliary_weight: float,
+    auxiliary_common_features_only: bool,
+) -> dict[str, Any]:
+    use_grouped_validation = competition_data.grouped_validation_fold_ids is not None
+    bundle = train_model_bundle(
+        competition_data.official_dataset,
+        model_type="auto",
+        n_splits=len(competition_data.grouped_validation_dataset_ids) or fallback_folds,
+        auxiliary_sources=auxiliary_sources,
+        primary_holdout_fraction=0.0 if use_grouped_validation else 0.2,
+        auxiliary_weight=auxiliary_weight,
+        auxiliary_common_features_only=auxiliary_common_features_only,
+        validation_fold_ids=competition_data.grouped_validation_fold_ids,
+        validation_fold_dataset_ids=competition_data.grouped_validation_dataset_ids,
+        primary_training_dataset_ids=tuple(
+            source.dataset.dataset_id for source in competition_data.official_sources
+        ),
+    )
+    practice_evaluation = evaluate_model_bundle(bundle, competition_data.practice_source.dataset)
+    return {
+        "trial_name": trial_name,
+        "bundle": bundle,
+        "practice_evaluation": practice_evaluation,
+        "auxiliary_weight": float(auxiliary_weight),
+        "auxiliary_common_features_only": bool(auxiliary_common_features_only),
+    }
+
+
+def _load_pan_auxiliary_sources(
+    *,
+    data_root: Path,
+    manifest_override: str | None,
+):
+    manifest_path = Path(_resolve_pan_manifest_path(data_root, manifest_override))
+    if not manifest_path.exists():
+        raise DatasetValidationError(
+            f"PAN sweep requested but the manifest does not exist: {manifest_path}"
+        )
+    try:
+        return load_auxiliary_sources(manifest_path, expected_lang="en")
+    except FileNotFoundError as exc:
+        missing_path = Path(exc.filename) if exc.filename else manifest_path
+        raise DatasetValidationError(
+            f"PAN sweep requested but a required normalized PAN file is missing: {missing_path}"
+        ) from exc
+
+
+def _resolve_pan_manifest_path(data_root: Path, manifest_override: str | None) -> str:
+    if manifest_override:
+        return str(Path(manifest_override))
+    return str(data_root / "self_collected" / "english" / "aux-manifest.pan19-en.json")
+
+
+def _is_promotable_pan_trial(
+    *,
+    baseline_trial: dict[str, Any],
+    candidate_trial: dict[str, Any],
+) -> bool:
+    baseline_practice = baseline_trial["practice_evaluation"]
+    candidate_practice = candidate_trial["practice_evaluation"]
+    baseline_official = _bundle_selected_overall(baseline_trial["bundle"])
+    candidate_official = _bundle_selected_overall(candidate_trial["bundle"])
+    return (
+        int(candidate_practice["utility"]) > int(baseline_practice["utility"])
+        and int(candidate_practice["fp"]) <= int(baseline_practice["fp"])
+        and int(candidate_official["utility"]) >= int(baseline_official["utility"])
+    )
+
+
+def _optimize_trial_selection_key(trial: dict[str, Any]) -> tuple[float, float, float, float]:
+    practice_evaluation = trial["practice_evaluation"]
+    official_summary = _bundle_selected_overall(trial["bundle"])
+    return (
+        float(practice_evaluation["utility"]),
+        -float(practice_evaluation["fp"]),
+        float(official_summary["utility"]),
+        -float(trial["auxiliary_weight"]),
+    )
+
+
+def _optimize_trial_summary(trial: dict[str, Any]) -> dict[str, object]:
+    bundle = trial["bundle"]
+    return {
+        "trial_name": str(trial["trial_name"]),
+        "selected_model_type": bundle.selected_model_type,
+        "threshold": bundle.threshold,
+        "training_dataset_ids": list(bundle.training_dataset_ids),
+        "official_validation": _bundle_selected_overall(bundle),
+        "practice_evaluation": trial["practice_evaluation"],
+        "auxiliary_sources": list(bundle.metric_summary.get("auxiliary_sources", [])),
+        "auxiliary_policy": bundle.metric_summary.get("auxiliary_policy"),
+        "auxiliary_weight": float(trial["auxiliary_weight"]),
+        "auxiliary_common_features_only": bool(trial["auxiliary_common_features_only"]),
+    }
+
+
+def _bundle_selected_overall(bundle) -> dict[str, object]:
+    selected_overall = bundle.metric_summary.get("selected_overall")
+    if isinstance(selected_overall, dict):
+        return selected_overall
+
+    selected_cv = bundle.metric_summary.get("selected_cv")
+    if isinstance(selected_cv, dict):
+        overall = selected_cv.get("overall")
+        if isinstance(overall, dict):
+            return overall
+
+    selected_candidate = bundle.candidate_summaries.get(bundle.selected_model_type, {})
+    overall = selected_candidate.get("overall")
+    if isinstance(overall, dict):
+        return overall
+
+    return {"utility": 0, "fp": 0}
+
+
+def _discover_final_dataset_json(*, lang: str) -> str:
+    discovered_path = discover_root_final_dataset_json(Path.cwd(), lang=lang)
+    log_status(
+        f"Auto-discovered root final dataset for lang={lang} at {discovered_path}."
+    )
+    return discovered_path
 
 
 if __name__ == "__main__":
