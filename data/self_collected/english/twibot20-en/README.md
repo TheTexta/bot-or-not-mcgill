@@ -1,14 +1,20 @@
 # twibot20-en
 
 This directory is reserved for raw or normalized English-only TwiBot-20 artefacts.
+Upstream: [BunsenFeng/TwiBot-20](https://github.com/BunsenFeng/TwiBot-20).
+The checked-in public sample is unlabeled; the recipe below requires separately
+obtained labeled inputs, not just that sample.
 
-Expected normalized outputs:
+## Outputs
 
 - `dataset.posts&users.twibot20-en.json`
 - `dataset.bots.twibot20-en.txt`
 - `dataset-card.twibot20-en.json`
 
-Normalize raw TwiBot-20 account JSON files with:
+## Normalize
+
+After [Python setup](../../../../README.md#quick-start), normalize labeled
+English-only account JSON files from the repository root:
 
 ```powershell
 .\.venv\Scripts\python -m bot_or_not.normalize_twibot20 `
@@ -18,9 +24,18 @@ Normalize raw TwiBot-20 account JSON files with:
   --dataset-id 1020
 ```
 
-Notes:
+On macOS/Linux use `.venv/bin/python`, forward-slash paths and shell line
+continuations. Every account needs a label in its raw record or a separate
+`--labels-json` object mapping raw account IDs to `0` (human) / `1` (bot).
+The command writes all three outputs and replaces existing files of those names.
 
-- v1 ignores graph neighbor data entirely.
-- If raw TwiBot-20 posts do not contain timestamps, the normalizer writes a constant placeholder `created_at` value instead of fabricating temporal activity.
-- The public `TwiBot-20_sample.json` omits labels, so it is not directly trainable as an auxiliary source in this repository.
-- The default public labeled auxiliary source is now `pan19-en`.
+## Caveats
+
+- The normalizer ignores graph neighbor data entirely.
+- Missing or unparseable post timestamps become constant placeholder `created_at`
+  values rather than fabricated temporal activity.
+- Public `TwiBot-20_sample.json` omits labels and is not directly trainable here.
+  The provided labeled auxiliary source is [PAN 2019](../pan19-en/README.md).
+- The normalizer assumes an English-only input slice; it does not translate or
+  perform language filtering. Preserve upstream attribution and data terms.
+- See the [data guide](../../../README.md#auxiliary-sources) for manifest rules.

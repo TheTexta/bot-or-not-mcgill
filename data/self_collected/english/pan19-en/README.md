@@ -1,16 +1,23 @@
 # pan19-en
 
-This directory contains the normalized English slice of the public labeled **PAN 2019 Author Profiling** training dataset.
+English auxiliary data from the public labeled **PAN 2019 Author Profiling**
+training archive ([official Zenodo source](https://zenodo.org/records/3692340)).
+The raw archive, labels and dataset card are checked in; the normalized account
+JSON must be generated locally.
 
-Expected normalized outputs:
+## Outputs
 
 - `dataset.posts&users.pan19-en.json`
 - `dataset.bots.pan19-en.txt`
 - `dataset-card.pan19-en.json`
 
-The normalized `dataset.posts&users.pan19-en.json` artifact is generated locally and gitignored because the file is larger than GitHub's 100 MB per-file limit.
+The normalized `dataset.posts&users.pan19-en.json` artifact is generated locally
+and gitignored because the file is larger than GitHub's 100 MB per-file limit.
 
-Normalize the official Zenodo training archive with:
+## Normalize
+
+After [Python setup](../../../../README.md#quick-start), run from the repository
+root. This writes normalized outputs, including the labels and dataset card:
 
 ```powershell
 .\.venv\Scripts\python -m bot_or_not.normalize_pan19 `
@@ -19,12 +26,21 @@ Normalize the official Zenodo training archive with:
   --dataset-id 2019
 ```
 
-Then point training at:
+On macOS/Linux use `.venv/bin/python` with the same arguments, forward-slash
+paths and shell line continuations. Then point training at:
 
 - `data/self_collected/english/aux-manifest.pan19-en.json`
 
-Notes:
+## Caveats
 
-- PAN 2019 provides labeled author feeds, so this source is directly trainable as an auxiliary dataset.
-- The source does not include profile metadata or tweet timestamps in the training XML, so normalized posts use a constant placeholder `created_at` and empty profile strings except for `username`, which is set to the raw author id.
-- This source is best treated as text-heavy account augmentation rather than a rich behavioral metadata source.
+- PAN 2019 provides labeled author feeds, making it usable as auxiliary data
+  after normalization.
+- The source lacks profile metadata and tweet timestamps. Normalized posts use
+  constant placeholder `created_at` values and empty profile strings except
+  `username`, which is set to the raw author ID.
+- Treat it as text-heavy augmentation, not rich behavioral metadata; use the
+  common-features-only policy when mixing it with competition data.
+- The checked-in [dataset card](dataset-card.pan19-en.json) records the source
+  license as unspecified; verify upstream terms before redistributing data.
+- See [auxiliary training and sweep policy](../../../../docs/workflows.md#optional-pan-sweep)
+  for conservative source mixing and evaluation caveats.

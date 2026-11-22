@@ -1,26 +1,51 @@
 # Data Layout
 
-- `practice/english/`: shipped competition practice English dataset and labels
-- `practice/french/`: shipped competition practice French dataset and labels
-- `official/english/`: categorized competition English dataset and labels
-- `official/french/`: categorized competition French dataset and labels
-- `self_collected/english/`: your own English datasets
-- `self_collected/french/`: your own French datasets
+Competition inputs and optional auxiliary sources for account-level detection.
+Set up Python using the [root README](../README.md#quick-start); no data download
+or normalization is needed for the default official-first workflow.
 
-The code does not hardcode these directories. They exist to keep repository data organized as you add more training sources.
+## Layout and discovery
 
-Exception: the opinionated `python -m bot_or_not.compete optimize` workflow now intentionally discovers:
+| Location | Role |
+| --- | --- |
+| `practice/english/`, `practice/french/` | Labeled practice datasets `30` and `31` |
+| `official/english/`, `official/french/` | Labeled official shards `1, 3, 5` and `2, 4, 6` |
+| `self_collected/english/`, `self_collected/french/` | Auxiliary-source locations; shipped recipes cover English |
+| Repository-root `dataset.posts&users.7.json`, `.8.json` | Unlabeled final English and French inputs |
 
-- all labeled official shards under `official/<language>/` as the primary training pool
-- exactly one labeled practice dataset under `practice/<language>/` as external evaluation
+`compete optimize --data-root data` discovers all official shards and requires
+exactly one labeled practice dataset per language. Each discovered JSON needs a
+matching `dataset.bots.<suffix>.txt`. Official data are the primary training pool;
+practice is external to fits. Discovery rejects overlapping account IDs.
+The low-level train/evaluate/predict commands accept explicit paths instead.
+See [workflows](../docs/workflows.md) for commands and the PAN sweep exception.
 
-The lower-level `train`, `evaluate`, and `predict` commands still accept explicit file paths and do not require this layout.
+## Dataset schema
 
-For the first public labeled auxiliary-source integration, `self_collected/english/` now includes:
+All sources must normalize to the same competition JSON shape:
 
-- `pan19-en/`: PAN 2019 English normalization recipe, labels, and dataset card
-- `aux-manifest.pan19-en.json`: manifest passed to `--aux-manifest` or `compete optimize --pan-sweep`
+- Top level: `id`, `lang`, `metadata`, `posts`, `users`.
+- Posts: `text`, `created_at`, `id`, `author_id`, `lang`.
+- Users: `id`, `tweet_count`, `z_score`, `username`, `name`, `description`, `location`.
+- Labels: nonempty text file containing one **bot** user ID per line; other
+  users in a labeled dataset are treated as human.
 
-The `twibot20-en/` directory remains available for raw/unlabeled TwiBot-20 sample inspection, but it is not the default auxiliary training source because the public sample omits labels.
+The loader checks required fields, requested language, duplicate users, unknown
+post authors/label IDs, and `tweet_count` against joined posts. Source IDs must
+remain unique when combining datasets; auxiliary normalizers prefix account IDs.
 
-The generated `pan19-en/dataset.posts&users.pan19-en.json` file is intentionally kept local because the normalized JSON exceeds GitHub's 100 MB file limit. Regenerate it from the checked-in raw archive when needed.
+## Auxiliary sources
+
+- [PAN 2019 English](self_collected/english/pan19-en/README.md): labeled source,
+  raw archive, normalization recipe and dataset card. Its generated JSON is
+  gitignored because it exceeds GitHub's 100 MB limit; generate it locally before
+  using `aux-manifest.pan19-en.json` or `--pan-sweep`.
+- [TwiBot-20 English](self_collected/english/twibot20-en/README.md): raw sample
+  reference only by default; the public sample has no labels and is not trainable.
+
+An auxiliary manifest is a JSON object with `lang` and `sources`; each source
+has `name`, `dataset_json` and `labels`. Paths are read relative to the process
+working directory, **not** the manifest directory. Use the checked-in
+[`aux-manifest.pan19-en.json`](self_collected/english/aux-manifest.pan19-en.json)
+as the concrete pattern. Preserve provenance, source terms and placeholder-field
+warnings; normalized data do not grant additional redistribution rights.
