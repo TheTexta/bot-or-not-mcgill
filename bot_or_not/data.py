@@ -84,6 +84,7 @@ def load_dataset(
             text=str(post_blob["text"]),
             created_at=str(post_blob["created_at"]),
             lang=str(post_blob["lang"]),
+            raw=dict(post_blob),
         )
         posts_by_author[post.author_id].append(post)
 
@@ -378,7 +379,11 @@ def _require_keys(blob: dict[str, object], required_keys: frozenset[str], label:
 
 
 def ensure_disjoint_datasets(datasets: Iterable[DatasetBundle]) -> None:
-    _ensure_unique_accounts_across_datasets(list(datasets))
+    from .split_audit import ensure_separate_boundaries
+
+    datasets = list(datasets)
+    _ensure_unique_accounts_across_datasets(datasets)
+    ensure_separate_boundaries([list(dataset.accounts) for dataset in datasets])
 
 
 def _ensure_unique_accounts_across_datasets(datasets: list[DatasetBundle]) -> None:

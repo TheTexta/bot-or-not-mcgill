@@ -23,6 +23,8 @@ dev = [
 [tool.setuptools]
 packages = ["bot_or_not"]
 
+[tool.setuptools.package-data]
+bot_or_not = ["gui_page.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-

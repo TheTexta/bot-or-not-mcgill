@@ -10,6 +10,10 @@ The [GUI mock runner](development.md#localhost-gui) is the non-training preview.
 
 ## Official-first optimize
 
+Use disjoint official and practice datasets for this workflow. With the shipped
+datasets, exact practice timelines appear in official shards, so optimize stops
+before training. Use the offline split audit below to inspect the overlap.
+
 ```bash
 .venv/bin/python -m bot_or_not.compete optimize \
   --lang both --data-root data --run-dir runs
@@ -23,6 +27,17 @@ scores practice separately. If those exact groups are unavailable it falls back
 to stratified selection (`--folds` defaults to 3). See
 [evaluation policy](model-design.md#validation-and-evaluation) before interpreting
 the reports.
+
+### Audit the splits without training
+
+```bash
+.venv/bin/python -m bot_or_not.split_audit --data-root data --lang both
+```
+
+The command prints aggregate counts, repository-relative paths, and input file
+checksums. Use `--output PATH` to also save the JSON. See the
+[evaluation evidence](evaluation-evidence.md) for the exact match definitions and
+the [audit report for the shipped data](split-audit-current.json).
 
 ### Optional PAN sweep
 

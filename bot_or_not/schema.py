@@ -11,6 +11,7 @@ class PostRecord:
     text: str
     created_at: str
     lang: str
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True, slots=True)

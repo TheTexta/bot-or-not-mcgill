@@ -824,14 +824,14 @@ def _make_unique_dataset_bundle(
                     PostRecord(
                         post_id=f"{account_prefix}-post-1",
                         author_id=f"{account_prefix}-bot",
-                        text="first post",
+                        text=f"{account_prefix} first post",
                         created_at="2024-03-16T01:00:00.000Z",
                         lang=lang,
                     ),
                     PostRecord(
                         post_id=f"{account_prefix}-post-2",
                         author_id=f"{account_prefix}-bot",
-                        text="second post",
+                        text=f"{account_prefix} second post",
                         created_at="2024-03-16T02:00:00.000Z",
                         lang=lang,
                     ),
@@ -854,7 +854,7 @@ def _make_unique_dataset_bundle(
                     PostRecord(
                         post_id=f"{account_prefix}-post-3",
                         author_id=f"{account_prefix}-human",
-                        text="third post",
+                        text=f"{account_prefix} third post",
                         created_at="2024-03-16T03:00:00.000Z",
                         lang=lang,
                     ),

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Mapping
@@ -10,11 +12,11 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, train_test_split
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .data import AuxiliarySource, DatasetValidationError, describe_auxiliary_sources, ensure_labeled
+from .data import AuxiliarySource, CompetitionLanguageData, DatasetValidationError, describe_auxiliary_sources, ensure_labeled
 from .features import (
     AccountTextEmbeddingExtractor,
     AccountTextExtractor,
@@ -24,6 +26,7 @@ from .features import (
 from .metrics import select_operating_threshold, summarize_probabilities
 from .progress import ProgressBar, log_status
 from .schema import AccountExample, DatasetBundle, ModelBundle
+from .split_audit import POLICY, alias_groups, ensure_separate_boundaries
 
 FEATURE_VERSION = "v3"
 RANDOM_STATE = 42
@@ -42,6 +45,83 @@ SELECTION_RULE_VERSION = "utility-desc-fp-asc-threshold-desc-model-pref-v3"
 ENSEMBLE_WEIGHT_GRID = tuple(np.linspace(0.0, 1.0, 21))
 DEFAULT_PRIMARY_HOLDOUT_FRACTION = 0.2
 DEFAULT_AUXILIARY_WEIGHT = 1.0
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationSelectionPlan:
+    """Validated selection policy and provenance, bound to primary account order.
+
+    Construct through ``from_options`` or ``from_competition``. Fold IDs are
+    tuples rather than mutable arrays; estimators never receive this plan.
+    """
+
+    accounts: tuple[AccountExample, ...]
+    n_splits: int = 5
+    holdout_fraction: float = DEFAULT_PRIMARY_HOLDOUT_FRACTION
+    fold_ids: tuple[int, ...] | None = None
+    fold_dataset_ids: tuple[int, ...] = ()
+    primary_dataset_ids: tuple[int, ...] = ()
+    strategy: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        accounts = tuple(self.accounts)
+        normalized, fold_count = _normalize_validation_fold_ids(
+            self.fold_ids, account_count=len(accounts),
+        )
+        if normalized is not None and self.holdout_fraction > 0:
+            raise ValueError(
+                "validation_fold_ids cannot be combined with a positive primary_holdout_fraction."
+            )
+        groups = alias_groups(list(accounts))
+        if normalized is not None:
+            _validate_alias_fold_boundaries(list(accounts), normalized)
+        else:
+            # Use the splitter's own parameter checks, without splitting or fitting.
+            StratifiedKFold(n_splits=self.n_splits)
+        object.__setattr__(self, "accounts", accounts)
+        object.__setattr__(self, "fold_ids", None if normalized is None else tuple(normalized.tolist()))
+        object.__setattr__(self, "fold_dataset_ids", tuple(int(value) for value in self.fold_dataset_ids))
+        object.__setattr__(self, "primary_dataset_ids", tuple(int(value) for value in self.primary_dataset_ids))
+        object.__setattr__(self, "n_splits", fold_count or self.n_splits)
+        object.__setattr__(self, "strategy", (
+            "grouped_official" if normalized is not None
+            else "stratified_alias_grouped" if len(set(groups)) < len(accounts)
+            else "stratified_random"
+        ))
+
+    @classmethod
+    def from_options(
+        cls,
+        accounts: list[AccountExample] | tuple[AccountExample, ...],
+        *,
+        n_splits: int = 5,
+        primary_holdout_fraction: float = DEFAULT_PRIMARY_HOLDOUT_FRACTION,
+        validation_fold_ids: np.ndarray | tuple[int, ...] | list[int] | None = None,
+        validation_fold_dataset_ids: tuple[int, ...] | list[int] = (),
+        primary_training_dataset_ids: tuple[int, ...] | list[int] = (),
+    ) -> "ValidationSelectionPlan":
+        return cls(
+            accounts=tuple(accounts), n_splits=n_splits,
+            holdout_fraction=primary_holdout_fraction, fold_ids=validation_fold_ids,
+            fold_dataset_ids=validation_fold_dataset_ids,
+            primary_dataset_ids=primary_training_dataset_ids,
+        )
+
+    @classmethod
+    def from_competition(
+        cls, data: CompetitionLanguageData, *, fallback_folds: int,
+    ) -> "ValidationSelectionPlan":
+        return cls.from_options(
+            data.official_dataset.accounts,
+            n_splits=fallback_folds,
+            primary_holdout_fraction=(
+                0.0 if data.grouped_validation_fold_ids is not None
+                else DEFAULT_PRIMARY_HOLDOUT_FRACTION
+            ),
+            validation_fold_ids=data.grouped_validation_fold_ids,
+            validation_fold_dataset_ids=data.grouped_validation_dataset_ids,
+            primary_training_dataset_ids=tuple(source.dataset.dataset_id for source in data.official_sources),
+        )
 
 
 class WeightedEnsembleClassifier(BaseEstimator, ClassifierMixin):
@@ -94,6 +174,8 @@ def train_model_bundle(
     validation_fold_ids: np.ndarray | tuple[int, ...] | list[int] | None = None,
     validation_fold_dataset_ids: tuple[int, ...] | list[int] = (),
     primary_training_dataset_ids: tuple[int, ...] | list[int] | None = None,
+    *,
+    selection_plan: ValidationSelectionPlan | None = None,
 ) -> ModelBundle:
     ensure_labeled(dataset)
     _validate_requested_model_type(model_type)
@@ -104,20 +186,35 @@ def train_model_bundle(
         auxiliary_weight=auxiliary_weight,
         auxiliary_common_features_only=auxiliary_common_features_only,
     )
-    primary_training_dataset_ids = tuple(
-        int(dataset_id) for dataset_id in (primary_training_dataset_ids or (dataset.dataset_id,))
-    )
-    validation_fold_dataset_ids = tuple(int(dataset_id) for dataset_id in validation_fold_dataset_ids)
-    normalized_validation_fold_ids, validation_fold_count = _normalize_validation_fold_ids(
-        validation_fold_ids,
-        account_count=len(dataset.accounts),
-    )
-    if normalized_validation_fold_ids is not None and primary_holdout_fraction > 0:
-        raise ValueError(
-            "validation_fold_ids cannot be combined with a positive primary_holdout_fraction."
+    if selection_plan is None:
+        selection_plan = ValidationSelectionPlan.from_options(
+            dataset.accounts,
+            n_splits=n_splits,
+            primary_holdout_fraction=primary_holdout_fraction,
+            validation_fold_ids=validation_fold_ids,
+            validation_fold_dataset_ids=validation_fold_dataset_ids,
+            primary_training_dataset_ids=primary_training_dataset_ids or (dataset.dataset_id,),
         )
+    else:
+        if (
+            n_splits != 5 or primary_holdout_fraction != DEFAULT_PRIMARY_HOLDOUT_FRACTION
+            or validation_fold_ids is not None or validation_fold_dataset_ids
+            or primary_training_dataset_ids is not None
+        ):
+            raise ValueError("selection_plan cannot be combined with legacy selection options.")
+        if selection_plan.accounts != tuple(dataset.accounts):
+            raise ValueError("selection_plan must match primary training accounts and order.")
+    primary_training_dataset_ids = selection_plan.primary_dataset_ids or (dataset.dataset_id,)
+    validation_fold_dataset_ids = selection_plan.fold_dataset_ids
+    primary_holdout_fraction = selection_plan.holdout_fraction
+    n_splits = selection_plan.n_splits
 
     account_list = list(dataset.accounts)
+    if auxiliary_sources:
+        ensure_separate_boundaries([
+            account_list,
+            [account for source in auxiliary_sources for account in source.dataset.accounts],
+        ])
     labels = np.asarray([account.label for account in account_list], dtype=int)
     (
         model_selection_accounts,
@@ -129,7 +226,7 @@ def train_model_bundle(
         accounts=account_list,
         labels=labels,
         n_splits=n_splits,
-        holdout_fraction=0.0 if normalized_validation_fold_ids is not None else primary_holdout_fraction,
+        holdout_fraction=0.0 if selection_plan.fold_ids is not None else primary_holdout_fraction,
     )
     auxiliary_accounts, auxiliary_labels, auxiliary_sampling = _collect_auxiliary_training_examples(
         auxiliary_sources,
@@ -138,12 +235,8 @@ def train_model_bundle(
     training_dataset_ids = primary_training_dataset_ids + tuple(
         source.dataset.dataset_id for source in auxiliary_sources
     )
-    validation_strategy = (
-        "grouped_official"
-        if normalized_validation_fold_ids is not None
-        else "stratified_random"
-    )
-    effective_n_splits = validation_fold_count or n_splits
+    validation_strategy = selection_plan.strategy
+    effective_n_splits = selection_plan.n_splits
 
     candidate_model_types = _resolve_candidate_model_types(model_type)
     probability_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
@@ -160,19 +253,16 @@ def train_model_bundle(
     for candidate in candidate_model_types:
         log_status(f"Evaluating candidate '{candidate}'.")
         started_at = perf_counter()
-        candidate_summaries[candidate] = cross_validate_accounts(
+        candidate_summaries[candidate] = _cross_validate_accounts(
             model_selection_accounts,
             model_selection_labels,
             model_type=candidate,
-            n_splits=effective_n_splits,
+            selection_plan=selection_plan,
             probability_cache=probability_cache,
             auxiliary_accounts=auxiliary_accounts,
             auxiliary_labels=auxiliary_labels,
             holdout_account_count=len(holdout_accounts),
             common_features_only=auxiliary_common_features_only,
-            validation_fold_ids=normalized_validation_fold_ids,
-            validation_strategy=validation_strategy,
-            validation_fold_dataset_ids=validation_fold_dataset_ids,
         )
         candidate_summary = candidate_summaries[candidate]
         candidate_bar.update(
@@ -221,6 +311,7 @@ def train_model_bundle(
     log_status(f"Final model fit completed in {perf_counter() - final_fit_started_at:.1f}s.")
 
     metric_summary = {
+        "split_policy": POLICY,
         "selected_model_type": selected_model_type,
         "selected_cv": selected_cv,
         "selected_overall": selected_cv["overall"],
@@ -274,14 +365,48 @@ def cross_validate_accounts(
     validation_fold_dataset_ids: tuple[int, ...] | list[int] = (),
 ) -> dict[str, object]:
     _validate_model_type(model_type)
+    plan = ValidationSelectionPlan.from_options(
+        accounts, n_splits=n_splits, primary_holdout_fraction=0.0,
+        validation_fold_ids=validation_fold_ids,
+        validation_fold_dataset_ids=validation_fold_dataset_ids,
+    )
+    # Alias grouping takes precedence over the caller-supplied summary label.
+    if plan.strategy == "stratified_alias_grouped":
+        validation_strategy = plan.strategy
+    return _cross_validate_accounts(
+        accounts, labels, model_type=model_type, selection_plan=plan,
+        probability_cache=probability_cache, auxiliary_accounts=auxiliary_accounts,
+        auxiliary_labels=auxiliary_labels, holdout_account_count=holdout_account_count,
+        common_features_only=common_features_only, validation_strategy=validation_strategy,
+    )
+
+
+def _cross_validate_accounts(
+    accounts: list[AccountExample],
+    labels: np.ndarray,
+    model_type: str,
+    *,
+    selection_plan: ValidationSelectionPlan,
+    probability_cache: dict[str, tuple[np.ndarray, np.ndarray]] | None = None,
+    auxiliary_accounts: list[AccountExample] | None = None,
+    auxiliary_labels: np.ndarray | None = None,
+    holdout_account_count: int = 0,
+    common_features_only: bool = False,
+    validation_strategy: str | None = None,
+) -> dict[str, object]:
+    validation_fold_ids = (
+        None if selection_plan.fold_ids is None
+        else np.asarray(selection_plan.fold_ids, dtype=int)
+    )
+    validation_strategy = validation_strategy if validation_strategy is not None else selection_plan.strategy
     auxiliary_accounts = auxiliary_accounts or []
     auxiliary_labels = (
         np.asarray(auxiliary_labels, dtype=int)
         if auxiliary_labels is not None
         else np.asarray([], dtype=int)
     )
-    validation_fold_dataset_ids = tuple(int(dataset_id) for dataset_id in validation_fold_dataset_ids)
-    effective_n_splits = _validation_fold_count(validation_fold_ids, n_splits)
+    validation_fold_dataset_ids = selection_plan.fold_dataset_ids
+    effective_n_splits = selection_plan.n_splits
     if model_type == "ensemble":
         log_status("Collecting cached component probabilities for ensemble blending.")
         histgb_probabilities, fold_ids = _get_or_compute_oof_probabilities(
@@ -400,6 +525,10 @@ def evaluate_model_bundle(bundle: ModelBundle, dataset: DatasetBundle) -> dict[s
     evaluation["feature_version"] = bundle.feature_version
     evaluation["selection_rule_version"] = bundle.selection_rule_version
     evaluation["threshold"] = bundle.threshold
+    evaluation["independence_status"] = (
+        "Not established by this score; requires a frozen "
+        "train/development/evaluation split audit and source review."
+    )
     evaluation["predicted_positive_count"] = int(np.sum(probabilities > bundle.threshold))
     evaluation["training_dataset_ids"] = list(bundle.training_dataset_ids)
     evaluation["auxiliary_sources"] = list(bundle.metric_summary.get("auxiliary_sources", []))
@@ -684,15 +813,31 @@ def _split_primary_accounts_for_selection(
         return accounts, labels, [], np.asarray([], dtype=int), split_summary
 
     indices = np.arange(len(accounts))
+    groups = np.asarray(alias_groups(accounts), dtype=int)
+    unique_groups = np.unique(groups)
+    grouped = len(unique_groups) < len(accounts)
     try:
+        split_units = unique_groups if grouped else indices
+        unit_labels = (
+            np.asarray([labels[np.flatnonzero(groups == group)[0]] for group in unique_groups])
+            if grouped else labels
+        )
         selection_indices, holdout_indices = train_test_split(
-            indices,
+            split_units,
             test_size=holdout_fraction,
             random_state=RANDOM_STATE,
             shuffle=True,
-            stratify=labels,
+            stratify=unit_labels,
         )
+        if grouped:
+            selection_indices = indices[np.isin(groups, selection_indices)]
+            holdout_indices = indices[np.isin(groups, holdout_indices)]
     except ValueError as exc:
+        if grouped:
+            raise ValueError(
+                "Cannot reserve requested alias-grouped holdout; provide more "
+                "independent groups or explicitly disable holdout."
+            ) from exc
         split_summary["reason"] = f"holdout disabled: {exc}"
         log_status(str(split_summary["reason"]))
         return accounts, labels, [], np.asarray([], dtype=int), split_summary
@@ -703,10 +848,14 @@ def _split_primary_accounts_for_selection(
     holdout_labels = labels[holdout_indices]
     selection_class_counts = np.bincount(selection_labels, minlength=2)
     if len(np.unique(holdout_labels)) < 2:
+        if grouped:
+            raise ValueError("Alias-grouped holdout does not contain both classes.")
         split_summary["reason"] = "holdout disabled: holdout split does not contain both classes."
         log_status(str(split_summary["reason"]))
         return accounts, labels, [], np.asarray([], dtype=int), split_summary
     if int(np.min(selection_class_counts)) < n_splits:
+        if grouped:
+            raise ValueError("Alias-grouped holdout leaves too few selection examples for requested folds.")
         split_summary["reason"] = (
             f"holdout disabled: model-selection split leaves fewer than {n_splits} "
             "examples in at least one class."
@@ -718,6 +867,7 @@ def _split_primary_accounts_for_selection(
     split_summary.update(
         {
             "enabled": True,
+            "grouping": "exact_account_or_timeline" if grouped else "unique_accounts",
             "account_count": len(holdout_indices),
             "positive_count": int(np.sum(holdout_labels)),
             "negative_count": int(len(holdout_labels) - np.sum(holdout_labels)),
@@ -771,6 +921,7 @@ def _evaluate_selected_candidate_on_holdout(
     estimator.fit(fit_accounts, fit_labels)
     probabilities = estimator.predict_proba(holdout_accounts)[:, 1]
     holdout_summary = summarize_probabilities(holdout_labels, probabilities, threshold=threshold)
+    holdout_summary["evaluation_scope"] = "primary_heldout_evaluation"
     holdout_summary["fit_account_count"] = len(fit_accounts)
     holdout_summary["holdout_account_count"] = len(holdout_accounts)
     holdout_summary["holdout_positive_count"] = int(np.sum(holdout_labels))
@@ -803,10 +954,22 @@ def _get_or_compute_oof_probabilities(
     fold_bar = ProgressBar(f"{model_type} CV folds", n_splits)
 
     if validation_fold_ids is None:
-        splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
-        split_iterator = splitter.split(np.zeros(len(accounts)), labels)
+        groups = np.asarray(alias_groups(accounts))
+        if len(np.unique(groups)) < len(accounts):
+            group_labels = [labels[np.flatnonzero(groups == group)[0]] for group in np.unique(groups)]
+            if min(Counter(group_labels).get(label, 0) for label in (0, 1)) < n_splits:
+                raise ValueError("Too few independent alias groups per class for requested validation folds.")
+            splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
+            split_iterator = splitter.split(np.zeros(len(accounts)), labels, groups)
+        else:
+            splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
+            split_iterator = splitter.split(np.zeros(len(accounts)), labels)
     else:
+        _validate_alias_fold_boundaries(accounts, validation_fold_ids)
         split_iterator = _iter_predefined_validation_splits(validation_fold_ids)
+
+    if auxiliary_accounts:
+        ensure_separate_boundaries([accounts, auxiliary_accounts])
 
     for fold_index, (train_index, valid_index) in enumerate(split_iterator):
         estimator = build_estimator(model_type, common_features_only=common_features_only)
@@ -840,6 +1003,13 @@ def _get_or_compute_oof_probabilities(
     return oof_probabilities, fold_ids
 
 
+def _validate_alias_fold_boundaries(accounts: list[AccountExample], fold_ids: np.ndarray) -> None:
+    ensure_separate_boundaries([
+        [account for account, fold in zip(accounts, fold_ids) if fold == fold_id]
+        for fold_id in np.unique(fold_ids)
+    ])
+
+
 def _summarize_cross_validation(
     *,
     labels: np.ndarray,
@@ -870,6 +1040,7 @@ def _summarize_cross_validation(
     overall_summary["overall_threshold_search_utility"] = int(threshold_choice.overall_utility)
 
     summary = {
+        "evaluation_scope": "oof_selection",
         "model_type": model_type,
         "feature_version": FEATURE_VERSION,
         "folds": n_splits,
@@ -1053,12 +1224,6 @@ def _normalize_validation_fold_ids(
     for fold_index, fold_id in enumerate(unique_fold_ids):
         remapped[normalized == fold_id] = fold_index
     return remapped, int(len(unique_fold_ids))
-
-
-def _validation_fold_count(validation_fold_ids: np.ndarray | None, default_splits: int) -> int:
-    if validation_fold_ids is None:
-        return default_splits
-    return int(len(np.unique(validation_fold_ids)))
 
 
 def _iter_predefined_validation_splits(
