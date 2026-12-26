@@ -25,7 +25,7 @@ from .io_utils import (
     write_detection_file,
     write_json_file,
 )
-from .modeling import evaluate_model_bundle, predict_bot_ids, train_model_bundle
+from .modeling import ValidationSelectionPlan, evaluate_model_bundle, predict_bot_ids, train_model_bundle
 from .progress import ProgressBar, log_status
 
 PAN_SWEEP_WEIGHTS = (0.1, 0.25, 0.5)
@@ -742,20 +742,15 @@ def _run_optimize_trial(
     auxiliary_weight: float,
     auxiliary_common_features_only: bool,
 ) -> dict[str, Any]:
-    use_grouped_validation = competition_data.grouped_validation_fold_ids is not None
     bundle = train_model_bundle(
         competition_data.official_dataset,
         model_type="auto",
-        n_splits=len(competition_data.grouped_validation_dataset_ids) or fallback_folds,
+        selection_plan=ValidationSelectionPlan.from_competition(
+            competition_data, fallback_folds=fallback_folds,
+        ),
         auxiliary_sources=auxiliary_sources,
-        primary_holdout_fraction=0.0 if use_grouped_validation else 0.2,
         auxiliary_weight=auxiliary_weight,
         auxiliary_common_features_only=auxiliary_common_features_only,
-        validation_fold_ids=competition_data.grouped_validation_fold_ids,
-        validation_fold_dataset_ids=competition_data.grouped_validation_dataset_ids,
-        primary_training_dataset_ids=tuple(
-            source.dataset.dataset_id for source in competition_data.official_sources
-        ),
     )
     practice_evaluation = evaluate_model_bundle(bundle, competition_data.practice_source.dataset)
     return {

@@ -1,0 +1,779 @@
+{
+  "languages": {
+    "en": {
+      "files": [
+        {
+          "accounts": 262,
+          "bots": 54,
+          "dataset_id": 1,
+          "dataset_json": "official/english/dataset.posts&users.1.json",
+          "dataset_sha256": "f809ed8aef85fdf724680f4b78ca0a89f8d62bdbc7d14ae0ce259c1f0ce411f1",
+          "humans": 208,
+          "labels_path": "official/english/dataset.bots.1.txt",
+          "labels_sha256": "b0d4dc53df32024f103e9ac1ed17d6c36ad06716fc5c9ebfb2ecfcae2de83501",
+          "split": "official",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        },
+        {
+          "accounts": 257,
+          "bots": 51,
+          "dataset_id": 3,
+          "dataset_json": "official/english/dataset.posts&users.3.json",
+          "dataset_sha256": "04b6cf0fac12c8724ecffc996022a58b0473f011835d6bbf5a930f6fafceb75e",
+          "humans": 206,
+          "labels_path": "official/english/dataset.bots.3.txt",
+          "labels_sha256": "5cf812c58a596260ef0a0b0ae91bedc47cf531331c2fefcd7f4eb3919e3ba6b7",
+          "split": "official",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        },
+        {
+          "accounts": 426,
+          "bots": 53,
+          "dataset_id": 5,
+          "dataset_json": "official/english/dataset.posts&users.5.json",
+          "dataset_sha256": "b478f910b9e802fa5722fe96a66b4d1fd3a92363deed76a8fe1299ec0ad7ada5",
+          "humans": 373,
+          "labels_path": "official/english/dataset.bots.5.txt",
+          "labels_sha256": "3a98be522d2ef7894be9323aa85535918b1024d035567ec935684608f50726b3",
+          "split": "official",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        },
+        {
+          "accounts": 275,
+          "bots": 66,
+          "dataset_id": 30,
+          "dataset_json": "practice/english/dataset.posts&users.30.json",
+          "dataset_sha256": "ec6aaf5e0634a298a34964502a5510335c1aa5a336f56ae4a3bffc4da2b1ce42",
+          "humans": 209,
+          "labels_path": "practice/english/dataset.bots.30.txt",
+          "labels_sha256": "279c1bb2e6adafba119fcdda45e8c55b35f0cfce1294e41b053af78618be50b8",
+          "split": "practice",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        }
+      ],
+      "practice_against_official": {
+        "full": {
+          "label_conflicting_shared_signatures": 0,
+          "left_accounts": 275,
+          "left_unique_signatures": 275,
+          "matching_occurrences": 0,
+          "right_accounts": 945,
+          "right_unique_signatures": 945,
+          "shared_unique_signatures": 0
+        },
+        "id": {
+          "label_conflicting_shared_signatures": 0,
+          "left_accounts": 275,
+          "left_unique_signatures": 275,
+          "matching_occurrences": 0,
+          "right_accounts": 945,
+          "right_unique_signatures": 945,
+          "shared_unique_signatures": 0
+        },
+        "text": {
+          "label_conflicting_shared_signatures": 0,
+          "left_accounts": 275,
+          "left_unique_signatures": 275,
+          "matching_occurrences": 252,
+          "right_accounts": 945,
+          "right_unique_signatures": 945,
+          "shared_unique_signatures": 252
+        }
+      },
+      "practice_scope": "overlapping_practice_evaluation",
+      "shard_pairs": [
+        {
+          "left_dataset_id": 1,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 257,
+              "right_unique_signatures": 257,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 257,
+              "right_unique_signatures": 257,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 257,
+              "right_unique_signatures": 257,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 3
+        },
+        {
+          "left_dataset_id": 1,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 426,
+              "right_unique_signatures": 426,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 426,
+              "right_unique_signatures": 426,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 426,
+              "right_unique_signatures": 426,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 5
+        },
+        {
+          "left_dataset_id": 1,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 262,
+              "left_unique_signatures": 262,
+              "matching_occurrences": 252,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 252
+            }
+          },
+          "right_dataset_id": 30
+        },
+        {
+          "left_dataset_id": 3,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 257,
+              "left_unique_signatures": 257,
+              "matching_occurrences": 0,
+              "right_accounts": 426,
+              "right_unique_signatures": 426,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 257,
+              "left_unique_signatures": 257,
+              "matching_occurrences": 0,
+              "right_accounts": 426,
+              "right_unique_signatures": 426,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 257,
+              "left_unique_signatures": 257,
+              "matching_occurrences": 0,
+              "right_accounts": 426,
+              "right_unique_signatures": 426,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 5
+        },
+        {
+          "left_dataset_id": 3,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 257,
+              "left_unique_signatures": 257,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 257,
+              "left_unique_signatures": 257,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 257,
+              "left_unique_signatures": 257,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 30
+        },
+        {
+          "left_dataset_id": 5,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 426,
+              "left_unique_signatures": 426,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 426,
+              "left_unique_signatures": 426,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 426,
+              "left_unique_signatures": 426,
+              "matching_occurrences": 0,
+              "right_accounts": 275,
+              "right_unique_signatures": 275,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 30
+        }
+      ],
+      "within_split": {
+        "official": {
+          "full": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "id": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "text": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          }
+        },
+        "practice": {
+          "full": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "id": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "text": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          }
+        }
+      }
+    },
+    "fr": {
+      "files": [
+        {
+          "accounts": 171,
+          "bots": 27,
+          "dataset_id": 2,
+          "dataset_json": "official/french/dataset.posts&users.2.json",
+          "dataset_sha256": "fd6d3793c293a150b2a0b692225caf8a934124e41cd95b2a6b20f3127541b9ae",
+          "humans": 144,
+          "labels_path": "official/french/dataset.bots.2.txt",
+          "labels_sha256": "b800dfafd944f378088527fe1f9d8937d8d5a6bef808c325b08744d2dd6edba4",
+          "split": "official",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        },
+        {
+          "accounts": 172,
+          "bots": 28,
+          "dataset_id": 4,
+          "dataset_json": "official/french/dataset.posts&users.4.json",
+          "dataset_sha256": "86236b8b2e8459ac723c61dcd46d68f986c692ae782b597934b8294a5bc34312",
+          "humans": 144,
+          "labels_path": "official/french/dataset.bots.4.txt",
+          "labels_sha256": "2bfabcdfe9f64ea746c4669d2beeccff0fd855cc987628ddf65c34355aa5cbba",
+          "split": "official",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        },
+        {
+          "accounts": 283,
+          "bots": 28,
+          "dataset_id": 6,
+          "dataset_json": "official/french/dataset.posts&users.6.json",
+          "dataset_sha256": "2f97bc310e936c714dad1b0e9e1e5f19f280c3dadaf372fb6fa8d9bb584e704f",
+          "humans": 255,
+          "labels_path": "official/french/dataset.bots.6.txt",
+          "labels_sha256": "ade71a892875bd88df00f1686172219877569c95c50a2bbd4e8c5fe22c685554",
+          "split": "official",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        },
+        {
+          "accounts": 171,
+          "bots": 27,
+          "dataset_id": 31,
+          "dataset_json": "practice/french/dataset.posts&users.31.json",
+          "dataset_sha256": "b4a4aa29458bad08d713fc98bf5ce6ce59150038d94cb4c3522a6c442ce2d29d",
+          "humans": 144,
+          "labels_path": "practice/french/dataset.bots.31.txt",
+          "labels_sha256": "466b32f463171e62d272572ca4b5a5be26809830d0135c1434f108eeb561a422",
+          "split": "practice",
+          "within_shard": {
+            "full": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "id": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            },
+            "text": {
+              "extra_occurrences": 0,
+              "label_conflicting_signatures": 0,
+              "repeated_signatures": 0
+            }
+          }
+        }
+      ],
+      "practice_against_official": {
+        "full": {
+          "label_conflicting_shared_signatures": 0,
+          "left_accounts": 171,
+          "left_unique_signatures": 171,
+          "matching_occurrences": 131,
+          "right_accounts": 626,
+          "right_unique_signatures": 626,
+          "shared_unique_signatures": 131
+        },
+        "id": {
+          "label_conflicting_shared_signatures": 0,
+          "left_accounts": 171,
+          "left_unique_signatures": 171,
+          "matching_occurrences": 0,
+          "right_accounts": 626,
+          "right_unique_signatures": 626,
+          "shared_unique_signatures": 0
+        },
+        "text": {
+          "label_conflicting_shared_signatures": 0,
+          "left_accounts": 171,
+          "left_unique_signatures": 171,
+          "matching_occurrences": 164,
+          "right_accounts": 626,
+          "right_unique_signatures": 626,
+          "shared_unique_signatures": 164
+        }
+      },
+      "practice_scope": "overlapping_practice_evaluation",
+      "shard_pairs": [
+        {
+          "left_dataset_id": 2,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 172,
+              "right_unique_signatures": 172,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 172,
+              "right_unique_signatures": 172,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 172,
+              "right_unique_signatures": 172,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 4
+        },
+        {
+          "left_dataset_id": 2,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 283,
+              "right_unique_signatures": 283,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 283,
+              "right_unique_signatures": 283,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 283,
+              "right_unique_signatures": 283,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 6
+        },
+        {
+          "left_dataset_id": 2,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 131,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 131
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 171,
+              "left_unique_signatures": 171,
+              "matching_occurrences": 164,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 164
+            }
+          },
+          "right_dataset_id": 31
+        },
+        {
+          "left_dataset_id": 4,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 172,
+              "left_unique_signatures": 172,
+              "matching_occurrences": 0,
+              "right_accounts": 283,
+              "right_unique_signatures": 283,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 172,
+              "left_unique_signatures": 172,
+              "matching_occurrences": 0,
+              "right_accounts": 283,
+              "right_unique_signatures": 283,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 172,
+              "left_unique_signatures": 172,
+              "matching_occurrences": 0,
+              "right_accounts": 283,
+              "right_unique_signatures": 283,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 6
+        },
+        {
+          "left_dataset_id": 4,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 172,
+              "left_unique_signatures": 172,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 172,
+              "left_unique_signatures": 172,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 172,
+              "left_unique_signatures": 172,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 31
+        },
+        {
+          "left_dataset_id": 6,
+          "overlap": {
+            "full": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 283,
+              "left_unique_signatures": 283,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            },
+            "id": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 283,
+              "left_unique_signatures": 283,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            },
+            "text": {
+              "label_conflicting_shared_signatures": 0,
+              "left_accounts": 283,
+              "left_unique_signatures": 283,
+              "matching_occurrences": 0,
+              "right_accounts": 171,
+              "right_unique_signatures": 171,
+              "shared_unique_signatures": 0
+            }
+          },
+          "right_dataset_id": 31
+        }
+      ],
+      "within_split": {
+        "official": {
+          "full": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "id": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "text": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          }
+        },
+        "practice": {
+          "full": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "id": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          },
+          "text": {
+            "extra_occurrences": 0,
+            "label_conflicting_signatures": 0,
+            "repeated_signatures": 0
+          }
+        }
+      }
+    }
+  },
+  "policy": {
+    "full": "SHA256 of user fields except id and sorted canonical posts except id/author_id.",
+    "grouping": "Transitive union of equal account IDs or exact text timelines (including empty timelines).",
+    "id": "String-normalized account ID (no account IDs emitted).",
+    "matching": "Multiset intersection: sum of minimum occurrence counts per signature.",
+    "near_duplicates": "Not detected: paraphrases, partial reuse, edits, case/whitespace changes. Independent evaluation requires a separately frozen near-duplicate/source review policy.",
+    "text": "SHA256 of sorted complete post text list; multiplicity retained; no normalization.",
+    "version": "exact-account-alias-v1"
+  },
+  "schema_version": 1,
+  "scope": "Current local labeled official/practice bytes only; not historical run reconstruction or performance reproduction."
+}

@@ -6,7 +6,7 @@ English and French models.
 ## Capabilities
 
 - Train and select among five scikit-learn model tracks using competition utility.
-- Optimize on labeled official shards and report labeled practice evaluation.
+- Optimize on labeled official shards and evaluate separately on disjoint practice data.
 - Evaluate saved bundles and generate `team.detections.en.txt` / `.fr.txt` files.
 - Run single-language or bilingual workflows with timestamped reports, or control
   them through a localhost GUI with live and mock runners.
@@ -39,15 +39,10 @@ artifacts, **not trained models**. Keep this local control panel on loopback.
 Live execution is the default if `--runner mock` is omitted and requires explicit
 confirmation in the GUI.
 
-For real competition training, the checked-in official and practice data support:
-
-```bash
-.venv/bin/python -m bot_or_not.compete optimize --lang both --data-root data --run-dir runs
-```
-
-This runs model selection for both languages and writes bundles/reports under
-`runs/`; it is compute-intensive, not a setup check. See the
-[workflow guide](docs/workflows.md) for final scoring and optional auxiliary data.
+The checked-in official and practice data share exact account timelines, so
+`compete optimize` stops before training on that pairing. The saved practice
+scores reflect this overlap. See the [evaluation evidence](docs/evaluation-evidence.md)
+for the audit results and the [workflow guide](docs/workflows.md) for commands.
 
 ## Design
 
@@ -63,6 +58,7 @@ This runs model selection for both languages and writes bundles/reports under
 
 - [Workflows](docs/workflows.md): optimize, practice, train, evaluate, submissions.
 - [Model design and evaluation](docs/model-design.md): features, validation, caveats.
+- [Evaluation evidence](docs/evaluation-evidence.md): split audit and limits of the saved practice scores.
 - [Local development](docs/development.md): live GUI, Windows helper, tests, lockfile.
 - [Data layout and schema](data/README.md): shipped inputs and source-specific guides.
 - Background: [competition outline](docs/Bot%20or%20Not%20Competition%20Outline.pdf),

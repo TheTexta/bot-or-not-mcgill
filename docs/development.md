@@ -30,6 +30,13 @@ Keep the server on loopback: it is a local command runner, not an authenticated
 public service. `--workspace` supplies the relative-path base and CLI working
 directory; it is not a filesystem sandbox. Load only trusted model bundles.
 
+### GUI modules
+
+- `gui.py` owns the HTTP routes, server setup, and CLI entry point.
+- `gui_workflows.py` validates forms and builds CLI arguments.
+- `gui_jobs.py` manages job state, artifacts, and the live and mock runners.
+- `gui_page.py` renders the packaged `gui_page.html` template with escaped values.
+
 ## Windows batch helper
 
 After creating the Windows virtual environment, the

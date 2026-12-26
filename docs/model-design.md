@@ -41,11 +41,16 @@ and a fixed model preference. See [`metrics.py`](../bot_or_not/metrics.py) and
   use cross-validation on the remaining primary accounts. The winner is scored
   once on the holdout, then refit on the full primary dataset for the saved
   artifact. Reports record when a holdout cannot be reserved.
+- **Exact aliases:** matching account IDs or complete text timelines stay in the
+  same group for holdout and out-of-fold validation. Aliases that cross fixed
+  official-shard, practice, or primary/auxiliary boundaries cause an error.
 - **Official-first optimize:** combines labeled official shards, using each
   shard as a held-out group for the exact shipped IDs `1, 3, 5` (English) and
   `2, 4, 6` (French). Grouped mode has no additional random holdout. Other source
   ID combinations fall back to stratified selection with the primary holdout.
-  Labeled practice data stay outside fits and are evaluated separately.
+  With disjoint inputs, practice data stay outside fits and are evaluated
+  separately. The shipped practice datasets overlap official data and are
+  rejected before training.
 - **Auxiliary data:** fit-time augmentation only. Primary validation, threshold
   selection and primary holdout scoring do not use auxiliary accounts.
 - **PAN sweep exception:** practice utility and false positives determine
@@ -56,8 +61,12 @@ and a fixed model preference. See [`metrics.py`](../bot_or_not/metrics.py) and
   That refit score is not independent evaluation. The automatic scope annotation
   compares dataset IDs; an arbitrary different ID does not prove data independence.
 
-The [workflow guide](workflows.md) documents commands and report locations.
-No generalization or runtime guarantees follow from these policies alone.
+`modeling.py` owns `ValidationSelectionPlan`. Competition plans use the fold
+membership and dataset IDs discovered by `data.py`. Callers provide either a
+plan or the existing selection options.
+
+See the [evaluation evidence](evaluation-evidence.md) for audit definitions and
+limits of the saved practice scores.
 
 ## Source limitations
 
